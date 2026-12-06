@@ -1,0 +1,86 @@
+package zerinotest_test
+
+import (
+	"encoding/json"
+	"reflect"
+	"testing"
+
+	"go.uber.org/goleak"
+
+	zerino "github.com/DiheMoe/ZerinoBot"
+	"github.com/DiheMoe/ZerinoBot/api"
+	"github.com/DiheMoe/ZerinoBot/event"
+	"github.com/DiheMoe/ZerinoBot/message"
+	"github.com/DiheMoe/ZerinoBot/zerinotest"
+)
+
+func TestMain(m *testing.M) {
+	goleak.VerifyTestMain(m)
+}
+
+func TestSent(t *testing.T) {
+	buttons := &message.Keyboard{Rows: []message.Row{{Buttons: []message.Button{message.CallbackButton("火锅", "dinner:火锅")}}}}
+	template := &message.Keyboard{TemplateID: "102005"}
+	h := zerinotest.New(t, func(b *zerino.Bot) {
+		b.OnCommand("菜单").Handle(func(c *zerino.Ctx) error {
+			if _, err := c.ReplyMessage(message.Markdown("吃什么").WithKeyboard(buttons)); err != nil {
+				return err
+			}
+			if _, err := c.ReplyMessage(message.Markdown("模板").WithKeyboard(template)); err != nil {
+				return err
+			}
+			_, err := c.SendProactive(message.Text("主动"))
+			return err
+		})
+		zerino.On[*event.Interaction](b).Handle(func(c *zerino.Ctx, _ *event.Interaction) error { return c.Reply("点了") })
+		b.OnCommand("ask").Handle(func(c *zerino.Ctx) error {
+			s, err := c.Stream(api.StreamText)
+			if err != nil {
+				return err
+			}
+			for _, part := range []string{"你", "好"} {
+				if err := s.Write(c, part); err != nil {
+					return err
+				}
+			}
+			if _, err := s.Finish(c); err != nil {
+				return err
+			}
+			return c.Reply("还有吗")
+		})
+	})
+	h.GroupAtMessage("g1", "m1", "菜单")
+	h.GroupInteraction("g1", "m1", "dinner:火锅")
+	h.C2CMessage("u1", "ask")
+	want := []struct {
+		group, user, text, path string
+		keyboard                *message.Keyboard
+		passive                 bool
+	}{
+		{"g1", "", "吃什么", "/v2/groups/g1/messages", buttons, true},
+		{"g1", "", "模板", "/v2/groups/g1/messages", template, true},
+		{"g1", "", "主动", "/v2/groups/g1/messages", nil, false},
+		{"g1", "", "点了", "/v2/groups/g1/messages", nil, true},
+		{"", "u1", "你好", "/v2/users/u1/stream_messages", nil, true},
+		{"", "u1", "还有吗", "/v2/users/u1/messages", nil, true},
+	}
+	got := h.Sent()
+	if len(got) != len(want) {
+		t.Fatalf("Sent() = %+v, want %d messages", got, len(want))
+	}
+	for i, w := range want {
+		g := got[i]
+		if g.GroupOpenID != w.group || g.UserOpenID != w.user || g.Text != w.text || g.Request.Path != w.path ||
+			!reflect.DeepEqual(g.Keyboard, w.keyboard) || g.Passive != w.passive {
+			t.Errorf("Sent()[%d] = {%q %q %q %q %+v %v}, want %+v",
+				i, g.GroupOpenID, g.UserOpenID, g.Text, g.Request.Path, g.Keyboard, g.Passive, w)
+		}
+	}
+	var last map[string]any
+	if err := json.Unmarshal(got[4].Request.Body, &last); err != nil {
+		t.Fatal(err)
+	}
+	if last["input_state"] != float64(10) {
+		t.Fatalf("stream request = %v, want the last chunk", last)
+	}
+}

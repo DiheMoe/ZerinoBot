@@ -1,0 +1,12 @@
+{
+  "op": 0,
+  "id": "GROUP_MEMBER_ADD:9b3fe4c8-0000-4dfc-ae53-000000000002",
+  "t": "GROUP_MEMBER_ADD",
+  "d": {
+    "timestamp": 1796112877,
+    "group_openid": "GROUPOPENID0000000000000000000001",
+    "member_openid": "MEMBEROPENID000000000000000000001",
+    "union_group_openid": "UNIONGROUPOPENID0000000000000001",
+    "union_openid": "UNIONOPENID000000000000000000001"
+  }
+}

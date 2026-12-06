@@ -1,0 +1,16 @@
+{
+  "op": 0,
+  "id": "C2C_MESSAGE_CREATE:e2",
+  "s": 4,
+  "t": "C2C_MESSAGE_CREATE",
+  "d": {
+    "id": "ROBOT1.0_zzzz",
+    "author": {
+      "id": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+      "user_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4"
+    },
+    "content": "你好",
+    "message_type": 0,
+    "timestamp": "2026-07-21T10:06:00+08:00"
+  }
+}

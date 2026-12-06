@@ -1,0 +1,41 @@
+{
+  "op": 0,
+  "id": "C2C_MESSAGE_CREATE:quote0002",
+  "t": "C2C_MESSAGE_CREATE",
+  "d": {
+    "id": "ROBOT1.0_c2cquote0002",
+    "content": "s2 d 引用",
+    "timestamp": "2026-12-01T16:10:22+08:00",
+    "author": {
+      "id": "USEROPENID00000000000000000000001",
+      "username": "测试用户",
+      "avatar": "https://example.com/avatar.png",
+      "bot": false,
+      "user_openid": "USEROPENID00000000000000000000001",
+      "union_openid": "UNIONOPENID000000000000000000001"
+    },
+    "message_scene": {
+      "source": "default",
+      "ext": [
+        "ref_msg_idx=REFIDX_ref0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000",
+        "msg_idx=REFIDX_idx0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000"
+      ]
+    },
+    "message_type": 103,
+    "parallel_message": {
+      "msg_nodes": [
+        {
+          "message_type": 0,
+          "content": "你好"
+        }
+      ]
+    },
+    "msg_elements": [
+      {
+        "msg_idx": "REFIDX_ref0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000",
+        "message_type": 103,
+        "content": "你好"
+      }
+    ]
+  }
+}

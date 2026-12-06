@@ -1,0 +1,47 @@
+{
+  "op": 0,
+  "id": "GROUP_AT_MESSAGE_CREATE:quote0001",
+  "t": "GROUP_AT_MESSAGE_CREATE",
+  "d": {
+    "id": "ROBOT1.0_groupquote0001",
+    "content": "  s2 b 引用",
+    "timestamp": "2026-12-01T16:09:42+08:00",
+    "author": {
+      "id": "MEMBEROPENID000000000000000000001",
+      "username": "测试用户",
+      "avatar": "https://example.com/avatar.png",
+      "bot": false,
+      "member_openid": "MEMBEROPENID000000000000000000001",
+      "member_role": "admin",
+      "member_nickname": "群昵称",
+      "union_openid": "UNIONOPENID000000000000000000001"
+    },
+    "group_id": "GROUPOPENID0000000000000000000001",
+    "group_openid": "GROUPOPENID0000000000000000000001",
+    "message_scene": {
+      "source": "default",
+      "ext": [
+        "ref_msg_idx=REFIDX_ref0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000",
+        "msg_idx=REFIDX_idx0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000",
+        "auth_token=TOKEN000000000000000000000000000000"
+      ]
+    },
+    "message_type": 103,
+    "parallel_message": {
+      "msg_nodes": [
+        {
+          "message_type": 0,
+          "content": "被引用的那条消息"
+        }
+      ]
+    },
+    "msg_elements": [
+      {
+        "msg_idx": "REFIDX_ref0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000",
+        "message_type": 103,
+        "content": "被引用的那条消息"
+      }
+    ],
+    "union_group_openid": "UNIONGROUPOPENID0000000000000001"
+  }
+}

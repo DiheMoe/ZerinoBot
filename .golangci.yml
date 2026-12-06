@@ -1,0 +1,133 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - noctx
+    - revive
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters:
+          - bodyclose
+      # SkipRoute 和 fs.SkipDir 一样是控制信号，放在这里排除免得 nolint 出现在 pkg.go.dev 上。
+      - path: ^router\.go$
+        linters:
+          - staticcheck
+        text: "ST1012: error var SkipRoute "
+  settings:
+    revive:
+      rules:
+        - name: exported
+    depguard:
+      rules:
+        core:
+          list-mode: strict
+          files:
+            - $all
+            - "!$test"
+            - "!**/redisstore/**"
+            - "!**/examples/**"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZerinoBot
+        tests:
+          list-mode: strict
+          files:
+            - $test
+            - "!**/redisstore/**"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZerinoBot
+            - go.uber.org/goleak
+        redisstore:
+          list-mode: strict
+          files:
+            - "**/redisstore/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZerinoBot/store$
+            - github.com/redis/go-redis/v9
+        redisstore-tests:
+          list-mode: strict
+          files:
+            - "**/redisstore/*_test.go"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZerinoBot
+            - github.com/redis/go-redis/v9
+        redisstore-containertest:
+          list-mode: strict
+          files:
+            - "**/redisstore/containertest/*_test.go"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZerinoBot
+            - github.com/redis/go-redis/v9
+            - github.com/testcontainers/testcontainers-go
+        leaf:
+          list-mode: strict
+          files:
+            - "**/event/**"
+            - "**/message/**"
+            - "**/store/*.go"
+            - "**/internal/keyed/**"
+            - "**/internal/lifecycle/**"
+            - "**/internal/argparse/**"
+            - "!$test"
+          allow:
+            - $gostd
+        api:
+          list-mode: strict
+          files:
+            - "**/api/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZerinoBot/event
+            - github.com/DiheMoe/ZerinoBot/message
+        public-only:
+          files:
+            - "**/webhook/**"
+            - "**/flow/**"
+            - "**/zerinotest/**"
+            - "**/gateway/**"
+            - "**/rule/**"
+            - "**/examples/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZerinoBot/internal
+              desc: webhook、flow、zerinotest、gateway、rule 和示例只能使用公开 API
+        upper:
+          files:
+            - "**/webhook/**"
+            - "**/gateway/**"
+            - "**/rule/**"
+            - "**/flow/**"
+            - "**/store/storetest/**"
+            - "!$test"
+            - "!**/examples/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZerinoBot/webhook
+              desc: SDK 里只有 zerinotest、测试和示例导入 webhook
+            - pkg: github.com/DiheMoe/ZerinoBot/gateway
+              desc: SDK 里只有测试和示例导入 gateway
+            - pkg: github.com/DiheMoe/ZerinoBot/rule
+              desc: SDK 里只有测试和示例导入 rule
+            - pkg: github.com/DiheMoe/ZerinoBot/flow
+              desc: SDK 里只有测试和示例导入 flow
+            - pkg: github.com/DiheMoe/ZerinoBot/zerinotest
+              desc: zerinotest 只给测试和示例用
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/DiheMoe/ZerinoBot

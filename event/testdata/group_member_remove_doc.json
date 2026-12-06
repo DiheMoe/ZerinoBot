@@ -1,0 +1,11 @@
+{
+  "op": 0,
+  "id": "GROUP_MEMBER_REMOVE:e11",
+  "t": "GROUP_MEMBER_REMOVE",
+  "d": {
+    "timestamp": 1784276759,
+    "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+    "member_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+    "user_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6"
+  }
+}

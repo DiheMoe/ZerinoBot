@@ -1,0 +1,41 @@
+{
+  "op": 0,
+  "id": "GROUP_MESSAGE_CREATE:atbot0001",
+  "t": "GROUP_MESSAGE_CREATE",
+  "d": {
+    "id": "ROBOT1.0_groupatbot0001",
+    "content": "<@BOTOPENID0000000000000000000001> t whoami",
+    "timestamp": "2026-12-04T10:20:30+08:00",
+    "author": {
+      "id": "MEMBEROPENID000000000000000000001",
+      "member_openid": "MEMBEROPENID000000000000000000001",
+      "username": "测试用户",
+      "avatar": "https://example.com/avatar.png",
+      "bot": false,
+      "member_role": "admin",
+      "member_nickname": "群昵称",
+      "union_openid": "UNIONOPENID000000000000000000001"
+    },
+    "group_id": "GROUPOPENID0000000000000000000001",
+    "group_openid": "GROUPOPENID0000000000000000000001",
+    "mentions": [
+      {
+        "id": "BOTOPENID0000000000000000000001",
+        "member_openid": "BOTOPENID0000000000000000000001",
+        "username": "测试机器人",
+        "member_nickname": "机器人昵称",
+        "member_role": "admin",
+        "bot": true,
+        "is_you": true,
+        "scope": "single"
+      }
+    ],
+    "message_scene": {
+      "source": "default",
+      "ext": [
+        "msg_idx=REFIDX_idx0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000"
+      ]
+    },
+    "message_type": 0
+  }
+}

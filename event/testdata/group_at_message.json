@@ -1,0 +1,30 @@
+{
+  "op": 0,
+  "id": "GROUP_AT_MESSAGE_CREATE:e1",
+  "s": 3,
+  "t": "GROUP_AT_MESSAGE_CREATE",
+  "d": {
+    "id": "ROBOT1.0_yyyy",
+    "author": {
+      "id": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+      "member_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+      "member_role": "member",
+      "username": "小红",
+      "bot": false
+    },
+    "content": " 看看这张风景照 ",
+    "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+    "message_type": 0,
+    "timestamp": "2026-07-21T10:05:00+08:00",
+    "attachments": [
+      {
+        "content_type": "image/jpeg",
+        "filename": "photo.jpg",
+        "url": "https://multimedia.nt.qq.com.cn/download?fileid=xxx",
+        "width": 1920,
+        "height": 1080,
+        "size": 256000
+      }
+    ]
+  }
+}

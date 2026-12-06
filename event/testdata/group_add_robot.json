@@ -1,0 +1,11 @@
+{
+  "op": 0,
+  "id": "GROUP_ADD_ROBOT:e3",
+  "s": 6,
+  "t": "GROUP_ADD_ROBOT",
+  "d": {
+    "group_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+    "op_member_openid": "B1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+    "timestamp": 1784570534
+  }
+}

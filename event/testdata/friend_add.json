@@ -1,0 +1,15 @@
+{
+  "op": 0,
+  "id": "FRIEND_ADD:e4",
+  "s": 7,
+  "t": "FRIEND_ADD",
+  "d": {
+    "openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+    "timestamp": 1784570600,
+    "scene": 2003,
+    "scene_param": "callback_abc123",
+    "author": {
+      "union_openid": "F6A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3"
+    }
+  }
+}

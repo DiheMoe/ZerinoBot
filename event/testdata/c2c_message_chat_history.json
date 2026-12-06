@@ -1,0 +1,25 @@
+{
+  "op": 0,
+  "id": "C2C_MESSAGE_CREATE:history0004",
+  "t": "C2C_MESSAGE_CREATE",
+  "d": {
+    "id": "ROBOT1.0_c2chistory0004",
+    "content": "[群聊的聊天记录]\n=== 消息 1 ===\n[消息内容] 第一条\n[发送者] ↙↖↙↖↙↖\n\n=== 消息 2 ===\n[消息内容] 第二条\n[发送者] ↙↖↙↖↙↖\n",
+    "timestamp": "2026-12-01T16:11:16+08:00",
+    "author": {
+      "id": "USEROPENID00000000000000000000001",
+      "username": "测试用户",
+      "avatar": "https://example.com/avatar.png",
+      "bot": false,
+      "user_openid": "USEROPENID00000000000000000000001",
+      "union_openid": "UNIONOPENID000000000000000000001"
+    },
+    "message_scene": {
+      "source": "default",
+      "ext": [
+        "msg_idx=REFIDX_idx0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000"
+      ]
+    },
+    "message_type": 102
+  }
+}

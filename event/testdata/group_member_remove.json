@@ -1,0 +1,12 @@
+{
+  "op": 0,
+  "id": "GROUP_MEMBER_REMOVE:1d8b7928-0000-4fce-b9e4-000000000001",
+  "t": "GROUP_MEMBER_REMOVE",
+  "d": {
+    "timestamp": 1796112864,
+    "group_openid": "GROUPOPENID0000000000000000000001",
+    "member_openid": "MEMBEROPENID000000000000000000001",
+    "union_group_openid": "UNIONGROUPOPENID0000000000000001",
+    "union_openid": "UNIONOPENID000000000000000000001"
+  }
+}

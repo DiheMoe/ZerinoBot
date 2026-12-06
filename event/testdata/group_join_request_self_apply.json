@@ -1,0 +1,17 @@
+{
+  "op": 0,
+  "id": "GROUP_JOIN_REQUEST:e8",
+  "t": "GROUP_JOIN_REQUEST",
+  "d": {
+    "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+    "join_request_id": "JOINREQUEST_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+    "member_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+    "username": "小明",
+    "apply_at": "2026-08-05T16:21:40+08:00",
+    "apply_source": "self_apply",
+    "verify_info": {
+      "method": "verify_message",
+      "verify_message": "就快乐了"
+    }
+  }
+}

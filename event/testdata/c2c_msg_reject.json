@@ -1,0 +1,10 @@
+{
+  "op": 0,
+  "id": "C2C_MSG_REJECT:e5",
+  "s": 8,
+  "t": "C2C_MSG_REJECT",
+  "d": {
+    "openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+    "timestamp": 1784570599
+  }
+}

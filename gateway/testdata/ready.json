@@ -1,0 +1,15 @@
+{
+  "op": 0,
+  "s": 1,
+  "t": "READY",
+  "d": {
+    "version": 1,
+    "session_id": "f1e2d3c4-b5a6-4978-8a9b-0c1d2e3f4a5b",
+    "user": {
+      "id": "1234567890123456789",
+      "username": "群pro测试机器人",
+      "bot": true
+    },
+    "shard": [0, 0]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "op": 0,
+  "id": "INTERACTION_CREATE:c30c003e-9454-4450-8e5e-665267c088c4",
+  "t": "INTERACTION_CREATE",
+  "d": {
+    "application_id": "102000002",
+    "data": {
+      "resolved": {
+        "authorize_data": {
+          "opt_scene": "setting",
+          "scope": "c2c_push"
+        }
+      }
+    },
+    "id": "c30c003e-9454-4450-8e5e-665267c088c4",
+    "scene": "c2c",
+    "timestamp": "2026-07-20T21:54:38+08:00",
+    "type": 18,
+    "user_openid": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+    "version": 1
+  }
+}

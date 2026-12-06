@@ -1,0 +1,14 @@
+{
+  "op": 0,
+  "id": "GROUP_JOIN_REQUEST:e9",
+  "t": "GROUP_JOIN_REQUEST",
+  "d": {
+    "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+    "join_request_id": "JOINREQUEST_yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+    "member_openid": "D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6A1",
+    "username": "小红",
+    "apply_at": "2026-08-05T16:36:32+08:00",
+    "apply_source": "invited",
+    "invited_by": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "op": 0,
+  "id": "INTERACTION_CREATE:54035408-0000-43de-8dd2-000000000003",
+  "t": "INTERACTION_CREATE",
+  "d": {
+    "id": "54035408-0000-43de-8dd2-000000000003",
+    "type": 20,
+    "data": {
+      "type": 2001,
+      "resolved": {}
+    },
+    "version": 1,
+    "group_openid": "GROUPOPENID0000000000000000000001",
+    "scene": "group",
+    "timestamp": "2026-12-01T16:15:21+08:00"
+  }
+}

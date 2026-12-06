@@ -1,0 +1,20 @@
+{
+  "op": 0,
+  "id": "GROUP_JOIN_REQUEST:e10",
+  "t": "GROUP_JOIN_REQUEST",
+  "d": {
+    "group_openid": "B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5",
+    "join_request_id": "JOINREQUEST_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+    "member_openid": "C3D4E5F6A1B2C3D4E5F6A1B2C3D4E5F6",
+    "username": "小明",
+    "apply_at": "2026-08-05T17:32:52+08:00",
+    "apply_source": "self_apply",
+    "verify_info": {
+      "method": "verify_message",
+      "verify_message": "健健康康"
+    },
+    "auto_approved": {
+      "strategy_id": "st_7c0b77d442"
+    }
+  }
+}

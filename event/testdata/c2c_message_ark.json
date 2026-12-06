@@ -1,0 +1,36 @@
+{
+  "op": 0,
+  "id": "C2C_MESSAGE_CREATE:ark0003",
+  "t": "C2C_MESSAGE_CREATE",
+  "d": {
+    "id": "ROBOT1.0_c2cark0003",
+    "content": "[卡片消息] 图文H5\n摘要: [分享]一首歌\ntitle: 一首歌\ndesc: 一位歌手\njump_url: https://example.com/song\ntag: QQ音乐",
+    "timestamp": "2026-12-01T16:10:59+08:00",
+    "author": {
+      "id": "USEROPENID00000000000000000000001",
+      "username": "测试用户",
+      "avatar": "https://example.com/avatar.png",
+      "bot": false,
+      "user_openid": "USEROPENID00000000000000000000001",
+      "union_openid": "UNIONOPENID000000000000000000001"
+    },
+    "message_scene": {
+      "source": "default",
+      "ext": [
+        "msg_idx=REFIDX_idx0000000000000000000000000000000000+/0000000000000000000000000000000000000000000000000000000000000000000"
+      ]
+    },
+    "message_type": 3,
+    "ark_data": {
+      "prompt": "[分享]一首歌",
+      "ark_type": "tuwen",
+      "ark_name": "图文H5",
+      "fields": {
+        "desc": "一位歌手",
+        "jump_url": "https://example.com/song",
+        "tag": "QQ音乐",
+        "title": "一首歌"
+      }
+    }
+  }
+}
