@@ -14,8 +14,8 @@ jobs:
           - go-version-file: go.mod
           - go-version: stable
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: ${{ matrix.go-version-file }}
           go-version: ${{ matrix.go-version }}
@@ -29,8 +29,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: |
@@ -40,11 +40,11 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: lint
         env:
-          GOTOOLCHAIN: auto
+          GOTOOLCHAIN: go1.27.4
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
       - name: govulncheck
         env:
-          GOTOOLCHAIN: auto
+          GOTOOLCHAIN: go1.27.4
         run: go tool -modfile=tools/go.mod govulncheck ./...
 
   examples:
@@ -53,8 +53,8 @@ jobs:
       run:
         working-directory: examples
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: |
@@ -64,7 +64,7 @@ jobs:
         run: go vet ./...
       - name: lint
         env:
-          GOTOOLCHAIN: auto
+          GOTOOLCHAIN: go1.27.4
         run: go tool -modfile=../tools/go.mod golangci-lint run ./...
       - name: build
         run: go build -o "$RUNNER_TEMP/" ./...
@@ -77,8 +77,8 @@ jobs:
       run:
         working-directory: redisstore
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: redisstore/go.sum
@@ -86,13 +86,13 @@ jobs:
         run: go vet ./...
       - name: lint
         env:
-          GOTOOLCHAIN: auto
+          GOTOOLCHAIN: go1.27.4
         run: go tool -modfile=../tools/go.mod golangci-lint run ./...
       - name: test
         run: go test -race ./...
       - name: govulncheck
         env:
-          GOTOOLCHAIN: auto
+          GOTOOLCHAIN: go1.27.4
         run: go tool -modfile=../tools/go.mod govulncheck ./...
 
   redisstore-containertest:
@@ -101,8 +101,8 @@ jobs:
       run:
         working-directory: redisstore/containertest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache-dependency-path: redisstore/containertest/go.sum
@@ -110,7 +110,7 @@ jobs:
         run: go vet ./...
       - name: lint
         env:
-          GOTOOLCHAIN: auto
+          GOTOOLCHAIN: go1.27.4
         run: go tool -modfile=../../tools/go.mod golangci-lint run ./...
       - name: test
         run: go test -race ./...
