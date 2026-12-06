@@ -1,0 +1,31 @@
+# Go build and test artifacts
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+/bin/
+/dist/
+
+# Go workspace files
+go.work
+go.work.sum
+
+# Local configuration
+.env
+.env.*
+!.env.example
+
+# Logs and temporary files
+*.log
+/tmp/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.sw?
+.DS_Store
+Thumbs.db
