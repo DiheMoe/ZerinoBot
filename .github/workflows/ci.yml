@@ -1,0 +1,116 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - go-version-file: go.mod
+          - go-version: stable
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.go-version-file }}
+          go-version: ${{ matrix.go-version }}
+      - name: vet
+        run: go vet ./...
+      - name: vet live
+        run: go vet -tags live ./...
+      - name: test
+        run: go test -race ./...
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+      - name: gofmt
+        run: test -z "$(gofmt -l .)"
+      - name: lint
+        env:
+          GOTOOLCHAIN: auto
+        run: go tool -modfile=tools/go.mod golangci-lint run ./...
+      - name: govulncheck
+        env:
+          GOTOOLCHAIN: auto
+        run: go tool -modfile=tools/go.mod govulncheck ./...
+
+  examples:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: examples
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            examples/go.sum
+            tools/go.sum
+      - name: vet
+        run: go vet ./...
+      - name: lint
+        env:
+          GOTOOLCHAIN: auto
+        run: go tool -modfile=../tools/go.mod golangci-lint run ./...
+      - name: build
+        run: go build -o "$RUNNER_TEMP/" ./...
+      - name: test
+        run: go test -race ./...
+
+  redisstore:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: redisstore
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: redisstore/go.sum
+      - name: vet
+        run: go vet ./...
+      - name: lint
+        env:
+          GOTOOLCHAIN: auto
+        run: go tool -modfile=../tools/go.mod golangci-lint run ./...
+      - name: test
+        run: go test -race ./...
+      - name: govulncheck
+        env:
+          GOTOOLCHAIN: auto
+        run: go tool -modfile=../tools/go.mod govulncheck ./...
+
+  redisstore-containertest:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: redisstore/containertest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: redisstore/containertest/go.sum
+      - name: vet
+        run: go vet ./...
+      - name: lint
+        env:
+          GOTOOLCHAIN: auto
+        run: go tool -modfile=../../tools/go.mod golangci-lint run ./...
+      - name: test
+        run: go test -race ./...
