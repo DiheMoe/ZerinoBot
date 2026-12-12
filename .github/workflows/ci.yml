@@ -40,11 +40,11 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: lint
         env:
-          GOTOOLCHAIN: go1.27.4
+          GOTOOLCHAIN: go1.27.5
         run: go tool -modfile=tools/go.mod golangci-lint run ./...
       - name: govulncheck
         env:
-          GOTOOLCHAIN: go1.27.4
+          GOTOOLCHAIN: go1.27.5
         run: go tool -modfile=tools/go.mod govulncheck ./...
 
   examples:
@@ -64,7 +64,7 @@ jobs:
         run: go vet ./...
       - name: lint
         env:
-          GOTOOLCHAIN: go1.27.4
+          GOTOOLCHAIN: go1.27.5
         run: go tool -modfile=../tools/go.mod golangci-lint run ./...
       - name: build
         run: go build -o "$RUNNER_TEMP/" ./...
@@ -86,13 +86,13 @@ jobs:
         run: go vet ./...
       - name: lint
         env:
-          GOTOOLCHAIN: go1.27.4
+          GOTOOLCHAIN: go1.27.5
         run: go tool -modfile=../tools/go.mod golangci-lint run ./...
       - name: test
         run: go test -race ./...
       - name: govulncheck
         env:
-          GOTOOLCHAIN: go1.27.4
+          GOTOOLCHAIN: go1.27.5
         run: go tool -modfile=../tools/go.mod govulncheck ./...
 
   redisstore-containertest:
@@ -110,7 +110,7 @@ jobs:
         run: go vet ./...
       - name: lint
         env:
-          GOTOOLCHAIN: go1.27.4
+          GOTOOLCHAIN: go1.27.5
         run: go tool -modfile=../../tools/go.mod golangci-lint run ./...
       - name: test
         run: go test -race ./...
