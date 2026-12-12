@@ -137,7 +137,7 @@ func (p *Plugin) add(kind RouteKind, patterns []string, match matchFunc) *Matche
 
 // OnMessage 注册一条匹配所有消息的路由。
 func (p *Plugin) OnMessage() *Matcher {
-	return p.add(RouteMessage, nil, func(c *Ctx) (Route, bool) {
+	return p.add(RouteMessage, nil, func(c *Ctx, _ string) (Route, bool) {
 		_, ok := event.MessageOf(c.ev)
 		return Route{}, ok
 	})
@@ -189,7 +189,7 @@ func (p *Plugin) plugin() *Plugin { return p }
 // On 在 r 上注册按具体事件类型 E 匹配的路由，E 为 [event.Event] 时匹配所有事件。
 // 处理消息优先使用 OnCommand 或 OnMessage，避免因同消息的 GroupAtMessage 与 GroupMessage 去重而漏接。
 func On[E event.Event](r Registrar) *EventMatcher[E] {
-	m := r.plugin().add(RouteEvent, []string{reflect.TypeFor[E]().String()}, func(c *Ctx) (Route, bool) {
+	m := r.plugin().add(RouteEvent, []string{reflect.TypeFor[E]().String()}, func(c *Ctx, _ string) (Route, bool) {
 		_, ok := c.ev.(E)
 		return Route{}, ok
 	})

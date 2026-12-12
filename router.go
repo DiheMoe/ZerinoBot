@@ -57,7 +57,8 @@ type Route struct {
 	Submatches []string // 正则匹配结果
 }
 
-type matchFunc func(c *Ctx) (Route, bool)
+// matchFunc 判断事件是否命中路由，text 为 [Ctx.Text]，由 routeEvent 每个事件只算一次。
+type matchFunc func(c *Ctx, text string) (Route, bool)
 
 func cutCommand(text, name string, prefixes []string) (args string, ok bool) {
 	for _, prefix := range prefixes {
@@ -89,43 +90,42 @@ func containsKeyword(text, keyword string) (string, bool) { return "", strings.C
 
 func equalText(text, s string) (string, bool) { return "", text == s }
 
-func textMatch(f func(c *Ctx, text string) (Route, bool)) matchFunc {
-	return func(c *Ctx) (Route, bool) {
-		if _, ok := event.MessageOf(c.ev); !ok {
-			return Route{}, false
-		}
-		return f(c, c.Text())
-	}
-}
-
 func firstOf(patterns []string, cut func(text, pattern string) (args string, ok bool)) matchFunc {
-	return textMatch(func(_ *Ctx, text string) (Route, bool) {
+	return func(_ *Ctx, text string) (Route, bool) {
 		for _, p := range patterns {
 			if args, ok := cut(text, p); ok {
 				return Route{Matched: p, Args: args}, true
 			}
 		}
 		return Route{}, false
-	})
+	}
 }
 
 func commandMatch(names []string) matchFunc {
-	return textMatch(func(c *Ctx, text string) (Route, bool) {
+	return func(c *Ctx, text string) (Route, bool) {
 		for _, name := range names {
 			if args, ok := cutCommand(text, name, c.bot.cfg.commandPrefixes); ok {
 				return Route{Matched: name, Args: args}, true
 			}
 		}
 		return Route{}, false
-	})
+	}
 }
 
 func regexMatch(pattern string) matchFunc {
 	re := regexp.MustCompile(pattern)
-	return textMatch(func(_ *Ctx, text string) (Route, bool) {
+	lit, fold := "", false
+	// 以字面量开头的正则 regexp 自己会先找这个前缀，无需再预筛。
+	if prefix, _ := re.LiteralPrefix(); prefix == "" {
+		lit, fold = requiredLiteral(pattern)
+	}
+	return func(_ *Ctx, text string) (Route, bool) {
+		if lit != "" && !containsLiteral(text, lit, fold) {
+			return Route{}, false
+		}
 		m := re.FindStringSubmatch(text)
 		return Route{Submatches: m}, m != nil
-	})
+	}
 }
 
 func checkPatterns(what string, patterns []string) []string {
@@ -154,6 +154,7 @@ type route struct {
 	info      Route
 	plugin    *pluginRun
 	match     matchFunc
+	text      bool // 只匹配消息事件
 	rules     []Rule
 	priority  int
 	cont      bool
@@ -175,6 +176,7 @@ func (b *Bot) build(run *pluginRun) {
 			info:      Route{Kind: m.kind, Plugin: p.name, Patterns: m.patterns},
 			plugin:    run,
 			match:     m.match,
+			text:      m.kind != RouteMessage && m.kind != RouteEvent,
 			rules:     slices.Concat(p.rules, m.rules),
 			priority:  m.priority,
 			cont:      m.cont,
@@ -217,11 +219,19 @@ func (b *Bot) routeEvent(c *Ctx) error {
 	if !allPass(c, b.rules) {
 		return nil
 	}
+	_, isMsg := event.MessageOf(c.ev)
+	var text string
+	if isMsg {
+		text = c.Text()
+	}
 	routes := b.table.Load().routes
 	var errs []error
 	for i := range routes {
 		r := &routes[i]
-		m, ok := r.match(c)
+		if r.text && !isMsg {
+			continue
+		}
+		m, ok := r.match(c, text)
 		if !ok {
 			continue
 		}
