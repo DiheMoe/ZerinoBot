@@ -55,6 +55,11 @@ type eventState struct {
 
 	loggerOnce sync.Once
 	logger     *slog.Logger
+
+	// 路由匹配时每条文本路由都会读取，按事件缓存。
+	textOnce  sync.Once
+	textVal   string
+	nicknamed bool
 }
 
 // Deadline 返回 c 的截止时间，c 没有截止时间时第二个返回值是 false。
@@ -111,7 +116,12 @@ func (c *Ctx) Text() string {
 	return text
 }
 
-func (c *Ctx) text() (text string, nicknamed bool) {
+func (c *Ctx) text() (string, bool) {
+	c.textOnce.Do(func() { c.textVal, c.nicknamed = c.computeText() })
+	return c.textVal, c.nicknamed
+}
+
+func (c *Ctx) computeText() (text string, nicknamed bool) {
 	m, ok := event.MessageOf(c.ev)
 	if !ok {
 		return "", false

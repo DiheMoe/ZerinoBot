@@ -221,10 +221,12 @@ func (b *Bot) routeEvent(c *Ctx) error {
 	var errs []error
 	for i := range routes {
 		r := &routes[i]
-		hit, ok := r.match(c)
+		m, ok := r.match(c)
 		if !ok {
 			continue
 		}
+		// hit 的地址会存入 Ctx，命中后再复制，避免每条未命中的路由都在堆上分配。
+		hit := m
 		hit.Kind, hit.Plugin, hit.Patterns = r.info.Kind, r.info.Plugin, r.info.Patterns
 		handled, err := r.call(c, &hit)
 		if !handled {
