@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -23,6 +24,22 @@ const (
 )
 
 const defaultTimeout = 30 * time.Second
+
+// OpenAPI 只支持 HTTP/1.1，而 http.DefaultTransport 每个主机只保留 2 个空闲连接，
+// 并发调用时多出的连接用完即关，下次调用又要重新建立 TCP 连接并完成 TLS 握手。
+const defaultMaxIdleConnsPerHost = 64
+
+// defaultTransport 是未传入 http.Client 的 Client 共用的 Transport，连接池按主机在各个 Client 之间共享。
+// 它在首次使用时克隆 http.DefaultTransport 并调大每个主机的空闲连接数，http.DefaultTransport 被替换为其他实现时直接沿用。
+var defaultTransport = sync.OnceValue(func() http.RoundTripper {
+	t, ok := http.DefaultTransport.(*http.Transport)
+	if !ok {
+		return http.DefaultTransport
+	}
+	t = t.Clone()
+	t.MaxIdleConnsPerHost = defaultMaxIdleConnsPerHost
+	return t
+})
 
 const maxResponseSize = 1 << 20
 
@@ -47,8 +64,10 @@ type secrets struct {
 // Option 修改 [NewClient] 创建的 Client 的配置。
 type Option func(*Client)
 
-// WithHTTPClient 设置发请求用的 http.Client，默认超时 30 秒且禁止重定向以防 307/308 转发泄露 secret。
+// WithHTTPClient 设置发请求用的 http.Client，默认超时 30 秒且禁止重定向以防 307/308 转发泄露 secret，
+// 默认 Transport 克隆自 http.DefaultTransport，每个主机保留 64 个空闲连接，在未传入 http.Client 的 Client 之间共用。
 // c 的 CheckRedirect 为 nil 时会在副本上禁用重定向，传 nil 时使用默认值。
+// 自行传入时建议调大 Transport 的 MaxIdleConnsPerHost，OpenAPI 只支持 HTTP/1.1，并发调用会用到多个连接。
 func WithHTTPClient(c *http.Client) Option {
 	return func(cl *Client) { cl.http = c }
 }
@@ -79,7 +98,7 @@ func NewClient(appID, secret string, opts ...Option) *Client {
 	}
 	switch {
 	case c.http == nil:
-		c.http = &http.Client{Timeout: defaultTimeout, CheckRedirect: noRedirect}
+		c.http = &http.Client{Transport: defaultTransport(), Timeout: defaultTimeout, CheckRedirect: noRedirect}
 	case c.http.CheckRedirect == nil:
 		hc := *c.http
 		hc.CheckRedirect = noRedirect
