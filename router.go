@@ -164,6 +164,7 @@ type route struct {
 
 type routeTable struct {
 	routes []route
+	index  routeIndex
 	http   *http.ServeMux
 }
 
@@ -200,7 +201,7 @@ func (b *Bot) newRouteTable() *routeTable {
 		routes = append(routes, run.routes...)
 	}
 	slices.SortStableFunc(routes, func(x, y route) int { return cmp.Compare(x.priority, y.priority) })
-	return &routeTable{routes: routes, http: newHTTPMux(b.plugins)}
+	return &routeTable{routes: routes, index: newRouteIndex(routes), http: newHTTPMux(b.plugins)}
 }
 
 func (b *Bot) compose() (Handler, error) {
@@ -224,10 +225,26 @@ func (b *Bot) routeEvent(c *Ctx) error {
 	if isMsg {
 		text = c.Text()
 	}
-	routes := b.table.Load().routes
+	t := b.table.Load()
+	// 按路由表顺序合并两路下标：索引筛出的候选（通常只有几条）和必须逐条检查的路由。
+	var buf [16]int32
+	cands := buf[:0]
+	if isMsg {
+		cands = t.index.candidates(cands, b.cfg.commandPrefixes, text)
+	}
+	scan := t.index.scan
 	var errs []error
-	for i := range routes {
-		r := &routes[i]
+	for j := 0; ; {
+		var i int32
+		if len(cands) > 0 && (j == len(scan) || cands[0] < scan[j]) {
+			i, cands = cands[0], cands[1:]
+		} else if j < len(scan) {
+			i = scan[j]
+			j++
+		} else {
+			return joinRouteErrors(errs)
+		}
+		r := &t.routes[i]
 		if r.text && !isMsg {
 			continue
 		}
@@ -246,9 +263,12 @@ func (b *Bot) routeEvent(c *Ctx) error {
 			errs = append(errs, err)
 		}
 		if !r.cont {
-			break
+			return joinRouteErrors(errs)
 		}
 	}
+}
+
+func joinRouteErrors(errs []error) error {
 	if len(errs) == 1 {
 		return errs[0]
 	}
