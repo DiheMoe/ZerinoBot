@@ -2,6 +2,7 @@ package zerino
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -81,6 +82,10 @@ type Bot struct {
 	shutdownCtx atomic.Pointer[context.Context]
 	dropped     atomic.Int64
 	inFlight    atomic.Int64
+
+	// 去重标记的值，由每个 Bot 一个的随机前缀加自增序号组成，多实例共享 Store 时也不会重复。
+	markerPrefix string
+	markerSeq    atomic.Uint64
 }
 
 type config struct {
@@ -233,6 +238,7 @@ func New(appID, secret string, opts ...Option) *Bot {
 		defaultPlugin: &Plugin{},
 		runCtx:        runCtx,
 		cancelRun:     cancelRun,
+		markerPrefix:  rand.Text() + ":",
 	}
 	b.appStore = b.area(appArea)
 	b.dedupStore = b.area(dedupArea)
