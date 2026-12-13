@@ -23,6 +23,7 @@ func TestMain(m *testing.M) {
 func TestSameKeyRunsInSubmitOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := keyed.New(4, 10)
+		defer e.Close()
 		var mu sync.Mutex
 		var order []int
 		running, maxRunning := 0, 0
@@ -57,6 +58,7 @@ func TestSameKeyRunsInSubmitOrder(t *testing.T) {
 func TestKeysTakeTurns(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := keyed.New(1, 10)
+		defer e.Close()
 		release := make(chan struct{})
 		var mu sync.Mutex
 		var order []string
@@ -89,6 +91,7 @@ func TestKeysTakeTurns(t *testing.T) {
 func TestGoexitInTaskReleasesKeyAndSlot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := keyed.New(1, 10)
+		defer e.Close()
 		release := make(chan struct{})
 		var mu sync.Mutex
 		var ran []string
@@ -129,6 +132,7 @@ func TestGoexitInTaskReleasesKeyAndSlot(t *testing.T) {
 
 func BenchmarkSubmit(b *testing.B) {
 	e := keyed.New(64, 1024)
+	defer e.Close()
 	b.ReportAllocs()
 	for i := range b.N {
 		key := strconv.Itoa(i % 1024)

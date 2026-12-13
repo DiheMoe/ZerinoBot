@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 )
 
 var (
@@ -13,7 +14,16 @@ var (
 	ErrClosed = errors.New("keyed: closed")
 )
 
-// Executor 按 key 轮流排队并发执行任务，并发安全。
+const (
+	// 空闲的 worker goroutine 最多保留这么多个，复用它们已经扩好的栈，避免每个任务都新建 goroutine。
+	maxParked = 32
+	// 空闲超过这么久的 worker 退出。
+	parkTimeout = 30 * time.Second
+	// 用完的队列最多缓存这么多个，供新 key 复用。
+	maxFreeQueues = 64
+)
+
+// Executor 按 key 轮流排队并发执行任务，并发安全，用完须调用 [Executor.Close] 让空闲的 worker 退出。
 type Executor struct {
 	maxConcurrency  int
 	maxQueuedPerKey int
@@ -21,12 +31,17 @@ type Executor struct {
 
 	mu         sync.Mutex
 	queues     map[string]*queue
+	free       []*queue
 	ready      fifo
-	workers    int
+	workers    int // 正在执行任务的 worker
 	queued     int
 	unfinished int
-	idle       chan struct{}
+	idle       chan struct{} // 有 Wait 在等时才创建
 	closed     bool
+
+	// parked 是空闲等待中、尚未分到 key 的 worker 数，wake 中的 key 已从 parked 扣除，因此 wake 永远不会写满。
+	parked int
+	wake   chan string
 }
 
 type queue struct {
@@ -43,6 +58,7 @@ func New(maxConcurrency, maxQueuedPerKey int) *Executor {
 		maxQueuedPerKey: maxQueuedPerKey,
 		maxQueued:       maxConcurrency * maxQueuedPerKey,
 		queues:          make(map[string]*queue),
+		wake:            make(chan string, min(maxConcurrency, maxParked)),
 	}
 }
 
@@ -58,21 +74,34 @@ func (e *Executor) Submit(key string, task func()) error {
 		return ErrFull
 	}
 	if !ok {
-		q = &queue{}
+		q = e.newQueue()
 		e.queues[key] = q
 		e.ready.push(key)
 	}
 	q.tasks = append(q.tasks, task)
 	e.queued++
-	if e.unfinished == 0 {
-		e.idle = make(chan struct{})
-	}
 	e.unfinished++
 	if e.workers < e.maxConcurrency && e.ready.len() > 0 {
 		e.workers++
-		go e.work(e.ready.pop())
+		next := e.ready.pop()
+		if e.parked > 0 {
+			e.parked--
+			e.wake <- next
+		} else {
+			go e.work(next)
+		}
 	}
 	return nil
+}
+
+func (e *Executor) newQueue() *queue {
+	if n := len(e.free); n > 0 {
+		q := e.free[n-1]
+		e.free[n-1] = nil
+		e.free = e.free[:n-1]
+		return q
+	}
+	return &queue{}
 }
 
 func (e *Executor) work(key string) {
@@ -88,12 +117,15 @@ func (e *Executor) work(key string) {
 		}
 		e.mu.Unlock()
 	}()
+	var timer *time.Timer
 	for {
 		e.mu.Lock()
 		q := e.queues[key]
 		task := q.tasks[0]
-		q.tasks[0] = nil
-		q.tasks = q.tasks[1:]
+		// 原地前移而不是重新切片，保留底层数组的容量供队列复用。
+		n := copy(q.tasks, q.tasks[1:])
+		q.tasks[n] = nil
+		q.tasks = q.tasks[:n]
 		e.queued--
 		e.mu.Unlock()
 
@@ -103,11 +135,44 @@ func (e *Executor) work(key string) {
 
 		e.mu.Lock()
 		next, ok := e.next(key, q)
+		park := !ok && !e.closed && e.parked < cap(e.wake)
+		if park {
+			e.parked++
+		}
 		e.mu.Unlock()
 		if !ok {
-			return
+			if !park {
+				return
+			}
+			if timer == nil {
+				timer = time.NewTimer(parkTimeout)
+			} else {
+				timer.Reset(parkTimeout)
+			}
+			if next, ok = e.waitForKey(timer); !ok {
+				return
+			}
 		}
 		key = next
+	}
+}
+
+// waitForKey 在空闲时等待 Submit 分来的 key，超时或 Executor 关闭时返回 false。
+func (e *Executor) waitForKey(timer *time.Timer) (string, bool) {
+	select {
+	case key, ok := <-e.wake:
+		return key, ok
+	case <-timer.C:
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	// 超时的同时可能有 Submit 已为空闲 worker 放入了 key，此时接手而不是退出。
+	select {
+	case key, ok := <-e.wake:
+		return key, ok
+	default:
+		e.parked--
+		return "", false
 	}
 }
 
@@ -116,10 +181,14 @@ func (e *Executor) next(key string, q *queue) (string, bool) {
 		e.ready.push(key)
 	} else {
 		delete(e.queues, key)
+		if len(e.free) < maxFreeQueues {
+			e.free = append(e.free, q)
+		}
 	}
 	e.unfinished--
-	if e.unfinished == 0 {
+	if e.unfinished == 0 && e.idle != nil {
 		close(e.idle)
+		e.idle = nil
 	}
 	if e.ready.len() == 0 {
 		e.workers--
@@ -128,11 +197,15 @@ func (e *Executor) next(key string, q *queue) (string, bool) {
 	return e.ready.pop(), true
 }
 
-// Close 停止接收新任务，已提交任务继续执行。
+// Close 停止接收新任务，已提交任务继续执行，空闲的 worker 随即退出。
 func (e *Executor) Close() {
 	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return
+	}
 	e.closed = true
-	e.mu.Unlock()
+	close(e.wake)
 }
 
 // Wait 等待所有已提交任务完成，ctx 先结束时返回 ctx.Err()。
@@ -141,6 +214,9 @@ func (e *Executor) Wait(ctx context.Context) error {
 	if e.unfinished == 0 {
 		e.mu.Unlock()
 		return nil
+	}
+	if e.idle == nil {
+		e.idle = make(chan struct{})
 	}
 	idle := e.idle
 	e.mu.Unlock()
