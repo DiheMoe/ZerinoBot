@@ -87,6 +87,30 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		mustSwap(t, ok, err, false, "swap a missing key with an old value")
 	})
 
+	t.Run("EmptyValue", func(t *testing.T) {
+		s := newStore(t)
+		ctx := t.Context()
+		for i, val := range [][]byte{nil, {}} {
+			key := "k" + strconv.Itoa(i)
+			if err := s.Set(ctx, key, val, 0); err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.Get(ctx, key)
+			if err != nil || got == nil || len(got) != 0 {
+				t.Fatalf("Get after Set(%#v) = %#v, %v, want a non-nil empty value", val, got, err)
+			}
+			// 读出的值须能直接作为 oldVal，nil 会被当作要求 key 不存在。
+			ok, err := s.CompareAndSwap(ctx, key, got, []byte("x"), 0)
+			mustSwap(t, ok, err, true, "swap an empty value read with Get")
+		}
+		if ok, err := s.SetNX(ctx, "nx", nil, 0); err != nil || !ok {
+			t.Fatalf("SetNX(nil) = %v, %v, want true", ok, err)
+		}
+		if got, err := s.Get(ctx, "nx"); err != nil || got == nil {
+			t.Fatalf("Get after SetNX(nil) = %#v, %v, want a non-nil empty value", got, err)
+		}
+	})
+
 	t.Run("Delete", func(t *testing.T) {
 		s := newStore(t)
 		ctx := t.Context()

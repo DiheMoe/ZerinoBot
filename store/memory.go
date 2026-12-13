@@ -72,7 +72,7 @@ func (m *memory) Set(_ context.Context, key string, val []byte, ttl time.Duratio
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	s.items[key] = item{val: bytes.Clone(val), expires: expiry(now, ttl)}
+	s.items[key] = item{val: clone(val), expires: expiry(now, ttl)}
 	s.wroteLocked(now)
 	return nil
 }
@@ -85,7 +85,7 @@ func (m *memory) SetNX(_ context.Context, key string, val []byte, ttl time.Durat
 	if _, ok := s.lookupLocked(key, now); ok {
 		return false, nil
 	}
-	s.items[key] = item{val: bytes.Clone(val), expires: expiry(now, ttl)}
+	s.items[key] = item{val: clone(val), expires: expiry(now, ttl)}
 	s.wroteLocked(now)
 	return true, nil
 }
@@ -107,7 +107,7 @@ func (m *memory) CompareAndSwap(_ context.Context, key string, oldVal, newVal []
 		delete(s.items, key)
 		return true, nil
 	}
-	s.items[key] = item{val: bytes.Clone(newVal), expires: expiry(now, ttl)}
+	s.items[key] = item{val: clone(newVal), expires: expiry(now, ttl)}
 	s.wroteLocked(now)
 	return true, nil
 }
@@ -152,6 +152,9 @@ func (s *memoryShard) sweepLocked(now time.Time) {
 		}
 	}
 }
+
+// clone 复制 val，nil 也存成非 nil 的空切片，使 Get 读出的值与 Redis 一样不为 nil。
+func clone(val []byte) []byte { return append([]byte{}, val...) }
 
 func expiry(now time.Time, ttl time.Duration) time.Time {
 	if ttl <= 0 {

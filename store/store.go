@@ -14,6 +14,7 @@ var ErrNotFound = errors.New("store: not found")
 // SetNX 和 CompareAndSwap 在结果不确定时须返回错误而非 false。
 type Store interface {
 	// Get 返回 key 当前的值，不存在或已过期时返回 [ErrNotFound]。
+	// 存在的 key 即使值为空（写入时传 nil 也一样）也须返回非 nil 的空切片，以便直接作为 CompareAndSwap 的 oldVal。
 	Get(ctx context.Context, key string) ([]byte, error)
 
 	// Set 写入 key 并覆盖原值与过期时间。
