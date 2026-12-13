@@ -127,3 +127,27 @@ func TestEveryTaskRunsExactlyOnce(t *testing.T) {
 		}
 	}
 }
+
+// 超时的 worker 在等锁时不接收 wake，若停下的 worker 与 wake 中待取的 key 合计达到 cap(wake) 后还允许新的 worker 停下，
+// Submit 就可能持锁阻塞在已满的 wake 上。
+func TestWorkerDoesNotParkWhenWakeCouldFill(t *testing.T) {
+	e := New(64, 10)
+	defer e.Close()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	// 模拟 cap(wake) 个已超时、正在等锁的 worker：Submit 已把 key 交给它们，但还没被取走。
+	for range cap(e.wake) {
+		e.wake <- "k"
+	}
+	if e.mayParkLocked() {
+		t.Fatal("a worker may park while wake is full of keys no worker has taken")
+	}
+	<-e.wake
+	if !e.mayParkLocked() {
+		t.Fatal("a worker may not park while wake has room")
+	}
+	e.parked = cap(e.wake) - len(e.wake)
+	if e.mayParkLocked() {
+		t.Fatal("a worker may park while parked workers and pending keys already fill wake")
+	}
+}

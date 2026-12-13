@@ -39,7 +39,9 @@ type Executor struct {
 	idle       chan struct{} // 有 Wait 在等时才创建
 	closed     bool
 
-	// parked 是空闲等待中、尚未分到 key 的 worker 数，wake 中的 key 已从 parked 扣除，因此 wake 永远不会写满。
+	// parked 是空闲等待中、尚未分到 key 的 worker 数，Submit 向 wake 发送 key 时从中扣除。
+	// 超时的 worker 可能正在等锁而没有接收 wake，所以只有 parked+len(wake) 小于 cap(wake) 时才允许新的 worker 停下，
+	// 见 [Executor.mayParkLocked]。
 	parked int
 	wake   chan string
 }
@@ -135,7 +137,7 @@ func (e *Executor) work(key string) {
 
 		e.mu.Lock()
 		next, ok := e.next(key, q)
-		park := !ok && !e.closed && e.parked < cap(e.wake)
+		park := !ok && e.mayParkLocked()
 		if park {
 			e.parked++
 		}
@@ -155,6 +157,13 @@ func (e *Executor) work(key string) {
 		}
 		key = next
 	}
+}
+
+// mayParkLocked 报告刚空闲下来的 worker 能否停下等待新的 key，调用方须持有 e.mu。
+// Submit 只在 parked 大于 0 时持锁向 wake 发送，而 len(wake) 在持锁期间只会因 worker 接收而变小，
+// 所以保持 parked+len(wake) 不超过 cap(wake)，就能保证这次发送不会因 wake 已满而持锁阻塞。
+func (e *Executor) mayParkLocked() bool {
+	return !e.closed && e.parked+len(e.wake) < cap(e.wake)
 }
 
 // waitForKey 在空闲时等待 Submit 分来的 key，超时或 Executor 关闭时返回 false。
