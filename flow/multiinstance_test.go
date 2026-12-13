@@ -80,6 +80,8 @@ func TestExpiredLeaseIsTakenOver(t *testing.T) {
 
 		unblock()
 		synctest.Wait()
+		// h1 卡住的步骤已超过截止时间，恢复后的回复因 ctx 已结束而失败。
+		oneError(t, h1, context.DeadlineExceeded)
 		h2.GroupAtMessage("g1", "m1", "你好")
 		equal(t, "trace", trace.all(), []string{"routed 你好"})
 	})
@@ -130,6 +132,10 @@ func TestStateOfCrashedStepExpires(t *testing.T) {
 		if _, err := s.Get(t.Context(), stateKey(h)); !errors.Is(err, store.ErrNotFound) {
 			t.Fatalf("Get(%q) 10 minutes after the lease ended = %v, want store.ErrNotFound", stateKey(h), err)
 		}
+		// 卡住的步骤早已超过截止时间，恢复后的回复因 ctx 已结束而失败。
+		unblock()
+		synctest.Wait()
+		oneError(t, h, context.DeadlineExceeded)
 	})
 }
 

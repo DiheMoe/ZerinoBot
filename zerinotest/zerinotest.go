@@ -474,6 +474,11 @@ func (tr transport) RoundTrip(r *http.Request) (resp *http.Response, err error) 
 	var body []byte
 	if r.Body != nil {
 		body, _ = io.ReadAll(r.Body)
+		_ = r.Body.Close()
+	}
+	// 与真实的 Transport 一样拒绝已结束的 ctx，否则在已取消或超时的 Ctx 上发请求的 bug 在测试里会被掩盖。
+	if err := r.Context().Err(); err != nil {
+		return nil, err
 	}
 	if r.URL.String() == tokenURL {
 		return httpResponse(http.StatusOK, `{"access_token":"zerinotest-token","expires_in":"7200"}`), nil

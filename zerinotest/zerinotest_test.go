@@ -1,7 +1,9 @@
 package zerinotest_test
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -82,5 +84,23 @@ func TestSent(t *testing.T) {
 	}
 	if last["input_state"] != float64(10) {
 		t.Fatalf("stream request = %v, want the last chunk", last)
+	}
+}
+
+// 与真实的 Transport 一样，在已结束的 ctx 上发出的请求失败，也不会被记为已发送。
+func TestRequestOnEndedCtxFails(t *testing.T) {
+	h := zerinotest.New(t, func(b *zerino.Bot) {
+		b.OnCommand("late").Handle(func(c *zerino.Ctx) error {
+			ctx, cancel := context.WithCancel(c)
+			cancel()
+			return c.WithContext(ctx).Reply("太迟了")
+		})
+	})
+	h.C2CMessage("u1", "late")
+	if errs := h.Errors(); len(errs) != 1 || !errors.Is(errs[0], context.Canceled) {
+		t.Fatalf("errors = %v, want one wrapping context.Canceled", errs)
+	}
+	if texts := h.Texts(); len(texts) != 0 {
+		t.Fatalf("sent %q, want nothing", texts)
 	}
 }
