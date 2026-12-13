@@ -33,7 +33,7 @@ func parseArgs(fs *flag.FlagSet, text string, argsField *[]string, skip func(wor
 		return err
 	}
 	var afterDashes []string
-	if i := slices.Index(words, "--"); i >= 0 {
+	if i := terminator(fs, words); i >= 0 {
 		words, afterDashes = words[:i], words[i+1:]
 	}
 	// flag 遇到首个位置参数即停止，逐个取出位置参数以继续解析后续 flag。
@@ -57,6 +57,41 @@ func parseArgs(fs *flag.FlagSet, text string, argsField *[]string, skip func(wor
 		*argsField = positional
 	}
 	return nil
+}
+
+// terminator 返回结束 flag 的 -- 的下标，没有时返回 -1。
+// 与 flag 包一致，紧跟在需要取值的 flag 之后的 -- 是该 flag 的值，不是结束符。
+func terminator(fs *flag.FlagSet, words []string) int {
+	isValue := false
+	for i, w := range words {
+		switch {
+		case isValue:
+			isValue = false
+		case w == "--":
+			return i
+		default:
+			isValue = needsValue(fs, w)
+		}
+	}
+	return -1
+}
+
+// needsValue 报告 word 是否为把下一个参数当作值的 flag，即不带 = 的非布尔 flag。
+func needsValue(fs *flag.FlagSet, word string) bool {
+	name, ok := strings.CutPrefix(word, "-")
+	if !ok {
+		return false
+	}
+	name = strings.TrimPrefix(name, "-")
+	if name == "" || strings.Contains(name, "=") {
+		return false
+	}
+	f := fs.Lookup(name)
+	if f == nil {
+		return false
+	}
+	b, ok := f.Value.(interface{ IsBoolFlag() bool })
+	return !ok || !b.IsBoolFlag()
 }
 
 func defineFlags(fs *flag.FlagSet, v any) (argsField *[]string) {

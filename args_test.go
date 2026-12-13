@@ -47,6 +47,17 @@ func TestParseArgs(t *testing.T) {
 			allArgs{I: 1, L: []string{"default"}, Rest: []string{"x", "-i", "2"}}},
 		{"real mentions after double dash are not positional arguments", "-- -5 <@A> <@all> <@FAKE>",
 			allArgs{I: 7, L: []string{"default"}, Rest: []string{"-5", "<@FAKE>"}}},
+		// 与 flag 包一致，紧跟在需要取值的 flag 之后的 -- 是它的值而不是结束符，加不加引号都一样。
+		{"quoted double dash as a flag value", `-s "--" -b`,
+			allArgs{S: "--", B: true, I: 7, L: []string{"default"}}},
+		{"double dash as a flag value", "-s -- x -b",
+			allArgs{S: "--", B: true, I: 7, L: []string{"default"}, Rest: []string{"x"}}},
+		{"double dash after a bool flag ends flags", "-b -- -s x",
+			allArgs{B: true, I: 7, L: []string{"default"}, Rest: []string{"-s", "x"}}},
+		{"double dash after a flag value ends flags", "-s a -- -b",
+			allArgs{S: "a", I: 7, L: []string{"default"}, Rest: []string{"-b"}}},
+		{"double dash in an inline flag value", "-s=-- x",
+			allArgs{S: "--", I: 7, L: []string{"default"}, Rest: []string{"x"}}},
 		{"no arguments keep the defaults", "",
 			allArgs{I: 7, L: []string{"default"}}},
 	}
