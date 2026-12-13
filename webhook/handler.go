@@ -54,7 +54,8 @@ func WithMaxBodySize(n int64) Option {
 	return func(h *handler) { h.maxBodySize = n }
 }
 
-// WithMaxSkew 设置签名时间戳允许的最大时钟偏差（默认 10 分钟，须短于 Bot 的 15 分钟去重窗口），0 表示跳过检查，负值 panic。
+// WithMaxSkew 设置签名时间戳允许的最大时钟偏差（默认 10 分钟），0 表示跳过检查，负值 panic。
+// 时间戳早于或晚于本地时间都允许，同一请求在本地时钟上前后共 2d 内都能通过检查，因此 d 须小于 Bot 25 分钟去重窗口的一半。
 func WithMaxSkew(d time.Duration) Option {
 	if d < 0 {
 		panic("webhook: max skew must not be negative")

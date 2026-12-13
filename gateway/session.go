@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Store 保存时长与读出后的 Resume 窗口各为 5 分钟，合计短于根包的 15 分钟去重窗口，确保补发事件可被去重。
+// Store 保存时长与读出后的 Resume 窗口各为 5 分钟，合计短于根包的 25 分钟去重窗口，确保补发事件可被去重。
 // 首次收到 READY 或 RESUMED 前不保存，避免延长旧序号的过期时间。
 const sessionTTL = 5 * time.Minute
 

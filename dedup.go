@@ -10,8 +10,9 @@ import (
 	"github.com/DiheMoe/ZerinoBot/event"
 )
 
-// dedupTTL 覆盖 webhook 默认 10 分钟重放窗口并留出 5 分钟时钟误差余量。
-const dedupTTL = 15 * time.Minute
+// dedupTTL 覆盖 webhook 的整个重放窗口并留出 5 分钟余量：签名时间戳默认允许比本地时间早或晚 10 分钟，
+// 同一请求在本地时钟上前后共 20 分钟内都能通过检查，首次收到时可能处在这个范围的任意位置。
+const dedupTTL = 25 * time.Minute
 
 type marker struct {
 	key   string

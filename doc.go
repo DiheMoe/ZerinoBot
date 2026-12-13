@@ -10,6 +10,6 @@
 //	mux.Handle("POST /callback", webhook.NewHandler(bot))
 //	err := bot.ListenAndServe(ctx, ":8080", mux) // 启动 Bot，一直运行到 ctx 结束，然后关停 Bot
 //
-// 一个事件被 Bot 收下之后，15 分钟内再次送来的同一个事件都会被丢弃，除非 Bot 没有处理就放弃了它，例如关停时等不及处理的排队事件。
+// 一个事件被 Bot 收下之后，25 分钟内再次送来的同一个事件都会被丢弃，除非 Bot 没有处理就放弃了它，例如关停时等不及处理的排队事件。
 // 所以实例在收下事件之后崩溃时，不论这个事件开始处理了没有，SDK 都不会补做，平台重推它时只要去重标记还在 Store 里也照样丢弃。
 package zerino
