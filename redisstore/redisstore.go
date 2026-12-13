@@ -20,9 +20,12 @@ type Store struct {
 
 var _ store.Store = (*Store)(nil)
 
-// New 返回基于 c 的 Store，c 由调用方负责关闭。
+// New 返回基于 c 的 Store，c 由调用方负责关闭，c 为 nil 时 panic。
 // 单次读写超时由 c 的 ReadTimeout 和 WriteTimeout 决定，如需让 ctx 截止时间作用于读写，请开启 c 的 ContextTimeoutEnabled。
 func New(c redis.UniversalClient) *Store {
+	if c == nil {
+		panic("redisstore: nil client")
+	}
 	return &Store{c: c}
 }
 
