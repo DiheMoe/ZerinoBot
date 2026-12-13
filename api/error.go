@@ -83,8 +83,17 @@ func parseError(resp *http.Response, data []byte) error {
 	if e.Message == "" {
 		e.Message = http.StatusText(resp.StatusCode)
 	}
-	if s, err := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 64); err == nil {
-		e.RetryAfter = durationOf(s, time.Second)
-	}
+	e.RetryAfter = retryAfter(resp.Header.Get("Retry-After"))
 	return e
+}
+
+// retryAfter 解析 Retry-After 头，它可以是秒数或 HTTP 日期，无法解析或已过时返回 0。
+func retryAfter(v string) time.Duration {
+	if s, err := strconv.ParseInt(v, 10, 64); err == nil {
+		return durationOf(s, time.Second)
+	}
+	if t, err := http.ParseTime(v); err == nil {
+		return max(time.Until(t), 0)
+	}
+	return 0
 }
