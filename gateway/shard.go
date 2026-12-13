@@ -320,6 +320,10 @@ func (s *shard) dispatch(ctx context.Context, p *event.Payload, readyAt *time.Ti
 		if errors.Is(err, zerino.ErrNotRunning) {
 			return fmt.Errorf("gateway: dispatch event: %w", err)
 		}
+		if err != nil && ctx.Err() != nil {
+			// 关停打断了分发（如去重写入 Store 时被取消），不推进序号，恢复会话后平台会重推该事件。
+			return fmt.Errorf("gateway: dispatch event: %w", ctx.Err())
+		}
 		if err != nil {
 			s.log.ErrorContext(ctx, "event dropped", "event_id", p.ID, "event_type", p.Type, "err", err)
 		}

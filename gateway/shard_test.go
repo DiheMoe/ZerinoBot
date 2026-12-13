@@ -224,6 +224,31 @@ func TestEventIsDroppedWhenTheStoreStalls(t *testing.T) {
 	})
 }
 
+// 关停打断正在写去重标记的分发时，事件不算丢弃，保存的序号也不推进，恢复会话后平台会重推它。
+func TestShutdownDuringDispatchKeepsTheEventForResume(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		stop := h.startConnect(h.g.newShard(0, 1))
+		sc := h.srv.ready(t)
+		h.store.on("SetNX", stuck)
+		sc.message(t, 2, "msg-2")
+		synctest.Wait()
+		if res := stop(); !errors.Is(res.err, context.Canceled) {
+			t.Fatalf("connect error = %v, want context.Canceled", res.err)
+		}
+		wantSaves := []stored{{0, 1, savedAt(readySessionID, 1)}, {0, 1, savedAt(readySessionID, 1)}}
+		if saves := h.store.saved(); !slices.Equal(saves, wantSaves) {
+			t.Fatalf("saves = %+v, want %+v", saves, wantSaves)
+		}
+		if logs := h.logs.find(slog.LevelError, "event dropped"); len(logs) != 0 {
+			t.Fatalf("event dropped logs = %v, want none", logs)
+		}
+		if n := len(h.handled()); n != 0 {
+			t.Fatalf("handled %d events, want 0", n)
+		}
+	})
+}
+
 type discardConn struct{}
 
 func (discardConn) Read([]byte) (int, error)    { return 0, io.EOF }
