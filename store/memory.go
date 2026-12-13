@@ -3,17 +3,38 @@ package store
 import (
 	"bytes"
 	"context"
+	"hash/maphash"
 	"sync"
 	"time"
+	"unsafe"
 )
 
-// 去重标记这类 key 写入后就不会再被读取，只在读取时删除过期 key 的话，它们会一直占着内存。
-const sweepBatch = 16
+const (
+	// 去重标记这类 key 写入后就不会再被读取，只在读取时删除过期 key 的话，它们会一直占着内存，
+	// 所以每个分片每写入 sweepEvery 次就随机检查 sweepBatch 个 key。
+	sweepBatch = 16
+	sweepEvery = 2
+	// 按 key 分片加锁，减少多个 goroutine 同时读写时的锁竞争。
+	shardCount = 16
+)
 
 type memory struct {
-	mu    sync.Mutex
-	items map[string]item
+	seed   maphash.Seed
+	shards [shardCount]memoryShard
 }
+
+type memoryShard struct {
+	shardState
+	_ [cacheLine - unsafe.Sizeof(shardState{})]byte // 填满缓存行，避免相邻分片的锁互相干扰
+}
+
+type shardState struct {
+	mu     sync.Mutex
+	items  map[string]item
+	writes uint32
+}
+
+const cacheLine = 64
 
 type item struct {
 	val     []byte
@@ -24,13 +45,22 @@ type item struct {
 // 数据不会在多个实例之间共享，进程退出后也会丢失。
 // 返回的 Store 可以被多个 goroutine 同时使用。
 func NewMemory() Store {
-	return &memory{items: make(map[string]item)}
+	m := &memory{seed: maphash.MakeSeed()}
+	for i := range m.shards {
+		m.shards[i].items = make(map[string]item)
+	}
+	return m
+}
+
+func (m *memory) shard(key string) *memoryShard {
+	return &m.shards[maphash.String(m.seed, key)%shardCount]
 }
 
 func (m *memory) Get(_ context.Context, key string) ([]byte, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	it, ok := m.lookupLocked(key, time.Now())
+	s := m.shard(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	it, ok := s.lookupLocked(key, time.Now())
 	if !ok {
 		return nil, ErrNotFound
 	}
@@ -38,31 +68,34 @@ func (m *memory) Get(_ context.Context, key string) ([]byte, error) {
 }
 
 func (m *memory) Set(_ context.Context, key string, val []byte, ttl time.Duration) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	s := m.shard(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := time.Now()
-	m.items[key] = item{val: bytes.Clone(val), expires: expiry(now, ttl)}
-	m.sweepLocked(now)
+	s.items[key] = item{val: bytes.Clone(val), expires: expiry(now, ttl)}
+	s.wroteLocked(now)
 	return nil
 }
 
 func (m *memory) SetNX(_ context.Context, key string, val []byte, ttl time.Duration) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	s := m.shard(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := time.Now()
-	if _, ok := m.lookupLocked(key, now); ok {
+	if _, ok := s.lookupLocked(key, now); ok {
 		return false, nil
 	}
-	m.items[key] = item{val: bytes.Clone(val), expires: expiry(now, ttl)}
-	m.sweepLocked(now)
+	s.items[key] = item{val: bytes.Clone(val), expires: expiry(now, ttl)}
+	s.wroteLocked(now)
 	return true, nil
 }
 
 func (m *memory) CompareAndSwap(_ context.Context, key string, oldVal, newVal []byte, ttl time.Duration) (bool, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+	s := m.shard(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	now := time.Now()
-	it, ok := m.lookupLocked(key, now)
+	it, ok := s.lookupLocked(key, now)
 	if oldVal == nil {
 		if ok {
 			return false, nil
@@ -71,43 +104,51 @@ func (m *memory) CompareAndSwap(_ context.Context, key string, oldVal, newVal []
 		return false, nil
 	}
 	if newVal == nil {
-		delete(m.items, key)
+		delete(s.items, key)
 		return true, nil
 	}
-	m.items[key] = item{val: bytes.Clone(newVal), expires: expiry(now, ttl)}
-	m.sweepLocked(now)
+	s.items[key] = item{val: bytes.Clone(newVal), expires: expiry(now, ttl)}
+	s.wroteLocked(now)
 	return true, nil
 }
 
 func (m *memory) Delete(_ context.Context, key string) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	delete(m.items, key)
+	s := m.shard(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.items, key)
 	return nil
 }
 
-func (m *memory) lookupLocked(key string, now time.Time) (item, bool) {
-	it, ok := m.items[key]
+func (s *memoryShard) lookupLocked(key string, now time.Time) (item, bool) {
+	it, ok := s.items[key]
 	if !ok {
 		return item{}, false
 	}
 	if !it.expires.IsZero() && !now.Before(it.expires) {
-		delete(m.items, key)
+		delete(s.items, key)
 		return item{}, false
 	}
 	return it, true
 }
 
+func (s *memoryShard) wroteLocked(now time.Time) {
+	s.writes++
+	if s.writes%sweepEvery == 0 {
+		s.sweepLocked(now)
+	}
+}
+
 // map 的遍历起点是随机的，所以多次写入之后，过期的 key 都会被检查到。
-func (m *memory) sweepLocked(now time.Time) {
+func (s *memoryShard) sweepLocked(now time.Time) {
 	checked := 0
-	for key, it := range m.items {
+	for key, it := range s.items {
 		if checked == sweepBatch {
 			return
 		}
 		checked++
 		if !it.expires.IsZero() && !now.Before(it.expires) {
-			delete(m.items, key)
+			delete(s.items, key)
 		}
 	}
 }
