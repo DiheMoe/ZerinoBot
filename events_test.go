@@ -49,9 +49,10 @@ func TestEventKinds(t *testing.T) {
 			dedup:   "e4",
 		},
 		{
+			// 实测群服务设置交互不带 group_member_openid，见 event/testdata/interaction_type20.json。
 			name:    "group robot settings interaction",
-			ev:      &event.Interaction{Meta: meta("e28"), Kind: 20, Scene: event.SceneGroup, GroupOpenID: "g1", GroupMemberOpenID: "m1"},
-			session: "g:g1:m1",
+			ev:      &event.Interaction{Meta: meta("e28"), Kind: 20, Scene: event.SceneGroup, GroupOpenID: "g1"},
+			session: "g:g1",
 			ref:     passiveRef{},
 			dedup:   "e28",
 		},

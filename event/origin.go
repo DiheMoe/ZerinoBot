@@ -26,6 +26,10 @@ func OriginOf(ev Event) (Origin, bool) {
 	case *Interaction:
 		switch e.Scene {
 		case SceneGroup:
+			// 群服务设置交互（type 20）只带 group_openid 而没有 group_member_openid，来源是整个群。
+			if e.GroupMemberOpenID == "" {
+				return wholeGroup(e.GroupOpenID)
+			}
 			return inGroup(e.GroupOpenID, e.GroupMemberOpenID)
 		case SceneC2C:
 			return withUser(e.UserOpenID)
