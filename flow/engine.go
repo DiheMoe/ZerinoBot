@@ -31,7 +31,8 @@ const (
 	maxPoll   = 400 * time.Millisecond
 )
 
-// ErrBusy 表示另一实例正在执行该会话的步骤且等待超过 [WithBusyTimeout]。
+// ErrBusy 表示会话被占用：另一实例正在执行该会话的步骤且等待超过 [WithBusyTimeout]，
+// 或启动对话时该会话已有对话（如另一实例同时启动了对话，或滚动发布中其他版本的对话正在进行）。
 var ErrBusy = errors.New("flow: conversation busy")
 
 // Engine 运行多轮对话并将状态持久化到 Bot 的 Store，通过 [Engine.Plugin] 安装到 Bot，可被多个 goroutine 同时使用。
@@ -91,6 +92,7 @@ func (e *Engine) newPlugin() *zerino.Plugin {
 
 // StartHandler 在 e 上注册 f 并返回启动它的 handler，需绑定在已安装 [Engine.Plugin] 的 Bot 上。
 // 路由无截止时间（如 [zerino.Matcher.NoTimeout]）时第 0 步的租约与 Ctx 仍受 1 分钟上限约束。
+// 会话已有对话时不覆盖它，返回包装了 [ErrBusy] 的错误。
 // 重名注册不同 Flow、无步骤或 T 零值不可 JSON 编码时 panic。
 func StartHandler[T any](e *Engine, f *Flow[T]) zerino.Handler {
 	cf := f.compile()
@@ -220,8 +222,13 @@ func (e *Engine) start(c *zerino.Ctx, f *compiled) error {
 	if err != nil {
 		return fmt.Errorf("flow: encode state: %w", err)
 	}
-	if err := states.Set(c, c.SessionKey(), raw, st.ttl(now)); err != nil {
+	// 只在会话没有状态时写入：另一实例可能刚启动了对话，或滚动发布中其他版本的对话正在进行（classify 会跳过它）。
+	ok, err := states.CompareAndSwap(c, c.SessionKey(), nil, raw, st.ttl(now))
+	if err != nil {
 		return errors.Join(fmt.Errorf("flow: start %s: %w", f.name, err), undo(c, states, raw, nil, 0))
+	}
+	if !ok {
+		return fmt.Errorf("flow: start %s: the session already has a conversation: %w", f.name, ErrBusy)
 	}
 	return e.runStep(c, f, states, st, raw)
 }
