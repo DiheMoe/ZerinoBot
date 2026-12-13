@@ -6,6 +6,7 @@ type GroupMemberAdd struct {
 	GroupOpenID      string `json:"group_openid"`
 	UnionGroupOpenID string `json:"union_group_openid"`
 	MemberOpenID     string `json:"member_openid"`
+	UnionOpenID      string `json:"union_openid"` // 成员跨应用的统一 openid
 	Timestamp        Time   `json:"timestamp"`
 }
 
@@ -18,7 +19,8 @@ type GroupMemberRemove struct {
 	GroupOpenID      string `json:"group_openid"`
 	UnionGroupOpenID string `json:"union_group_openid"`
 	MemberOpenID     string `json:"member_openid"`
-	UserOpenID       string `json:"user_openid"` // 可能为空
+	UnionOpenID      string `json:"union_openid"` // 成员跨应用的统一 openid
+	UserOpenID       string `json:"user_openid"`  // 可能为空
 	Timestamp        Time   `json:"timestamp"`
 }
 

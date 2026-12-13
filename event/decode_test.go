@@ -200,6 +200,7 @@ func TestDecode(t *testing.T) {
 			Timestamp:        unix(1796112877),
 			GroupOpenID:      "GROUPOPENID0000000000000000000001",
 			MemberOpenID:     "MEMBEROPENID000000000000000000001",
+			UnionOpenID:      "UNIONOPENID000000000000000000001",
 			UnionGroupOpenID: "UNIONGROUPOPENID0000000000000001",
 		}},
 		{"group_member_remove.json", &event.GroupMemberRemove{
@@ -207,6 +208,7 @@ func TestDecode(t *testing.T) {
 			Timestamp:        unix(1796112864),
 			GroupOpenID:      "GROUPOPENID0000000000000000000001",
 			MemberOpenID:     "MEMBEROPENID000000000000000000001",
+			UnionOpenID:      "UNIONOPENID000000000000000000001",
 			UnionGroupOpenID: "UNIONGROUPOPENID0000000000000001",
 		}},
 		{"group_member_remove_doc.json", &event.GroupMemberRemove{
