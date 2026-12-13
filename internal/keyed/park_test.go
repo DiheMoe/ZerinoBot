@@ -1,6 +1,7 @@
 package keyed
 
 import (
+	"math"
 	"runtime"
 	"strconv"
 	"sync"
@@ -149,5 +150,22 @@ func TestWorkerDoesNotParkWhenWakeCouldFill(t *testing.T) {
 	e.parked = cap(e.wake) - len(e.wake)
 	if e.mayParkLocked() {
 		t.Fatal("a worker may park while parked workers and pending keys already fill wake")
+	}
+}
+
+// 用 math.MaxInt 表示不设上限时，总排队上限不能溢出成负数。
+func TestHugeLimitsDoNotOverflow(t *testing.T) {
+	e := New(math.MaxInt, 32)
+	defer e.Close()
+	if e.maxQueued != math.MaxInt {
+		t.Fatalf("maxQueued = %d, want math.MaxInt", e.maxQueued)
+	}
+	ran := make(chan struct{})
+	if err := e.Submit("k", func() { close(ran) }); err != nil {
+		t.Fatalf("Submit = %v, want nil", err)
+	}
+	<-ran
+	if err := e.Wait(t.Context()); err != nil {
+		t.Fatal(err)
 	}
 }

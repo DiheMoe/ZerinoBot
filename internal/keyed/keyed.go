@@ -3,6 +3,7 @@ package keyed
 import (
 	"context"
 	"errors"
+	"math"
 	"sync"
 	"time"
 )
@@ -55,10 +56,15 @@ func New(maxConcurrency, maxQueuedPerKey int) *Executor {
 	if maxConcurrency <= 0 || maxQueuedPerKey <= 0 {
 		panic("keyed: maxConcurrency and maxQueuedPerKey must be positive")
 	}
+	// 两者都很大时（如用 math.MaxInt 表示不设上限）乘积会溢出成负数，导致每次提交都返回 ErrFull。
+	maxQueued := math.MaxInt
+	if maxQueuedPerKey <= math.MaxInt/maxConcurrency {
+		maxQueued = maxConcurrency * maxQueuedPerKey
+	}
 	return &Executor{
 		maxConcurrency:  maxConcurrency,
 		maxQueuedPerKey: maxQueuedPerKey,
-		maxQueued:       maxConcurrency * maxQueuedPerKey,
+		maxQueued:       maxQueued,
 		queues:          make(map[string]*queue),
 		wake:            make(chan string, min(maxConcurrency, maxParked)),
 	}
