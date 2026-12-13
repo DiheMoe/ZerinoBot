@@ -36,8 +36,12 @@ func TestTokenIsCachedUntilRefreshWindow(t *testing.T) {
 			t.Fatalf("Token 61s before expiry = %q, want cached t1", tok)
 		}
 		time.Sleep(2 * time.Second)
+		if tok, _ := c.Token(ctx); tok != "t1" {
+			t.Fatalf("Token 59s before expiry = %q, want t1 while t2 is fetched in the background", tok)
+		}
+		synctest.Wait()
 		if tok, _ := c.Token(ctx); tok != "t2" {
-			t.Fatalf("Token 59s before expiry = %q, want refreshed t2", tok)
+			t.Fatalf("Token after the background refresh = %q, want t2", tok)
 		}
 		if n := fetches.Load(); n != 2 {
 			t.Fatalf("token fetched %d times, want 2", n)
@@ -63,15 +67,32 @@ func TestFailedRefreshKeepsTheTokenUntilItExpires(t *testing.T) {
 		if _, err := c.Token(t.Context()); err != nil {
 			t.Fatal(err)
 		}
-		time.Sleep(61 * time.Second)
-		for range 2 {
+		do := func() {
+			t.Helper()
 			if err := c.Do(t.Context(), http.MethodGet, "/users/@me", nil, nil); err != nil {
 				t.Fatalf("Do before the token expires = %v, want nil", err)
 			}
 		}
-		if n := fetches.Load(); n != 1+2*tokenFetchAttempts {
-			t.Fatalf("token fetched %d times, want %d", n, 1+2*tokenFetchAttempts)
+		fetched := func(want int32) {
+			t.Helper()
+			if n := fetches.Load(); n != want {
+				t.Fatalf("token fetched %d times, want %d", n, want)
+			}
 		}
+		// 进入刷新窗口后调用方不等待，两次调用共用一次后台刷新。
+		time.Sleep(61 * time.Second)
+		do()
+		do()
+		time.Sleep(2 * time.Second)
+		fetched(1 + tokenFetchAttempts)
+		// 刷新失败后 refreshRetryInterval 内不再刷新。
+		do()
+		time.Sleep(2 * time.Second)
+		fetched(1 + tokenFetchAttempts)
+		time.Sleep(refreshRetryInterval)
+		do()
+		time.Sleep(2 * time.Second)
+		fetched(1 + 2*tokenFetchAttempts)
 		for _, r := range f.apiRequests() {
 			if r.auth != "QQBot t1" {
 				t.Fatalf("API request %s sent with %q, want QQBot t1", r.url, r.auth)
@@ -139,6 +160,26 @@ func TestTokenReturnsWhenCallerCtxEnds(t *testing.T) {
 		}
 		if n := fetches.Load(); n != 1 {
 			t.Fatalf("token fetched %d times, want 1", n)
+		}
+	})
+}
+
+// ctx 已结束且没有可用 token 时直接返回，不再起后台获取。
+func TestTokenWithEndedCtxDoesNotFetch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var fetches atomic.Int32
+		c, _ := newTestClient(func(*http.Request, string) *http.Response {
+			fetches.Add(1)
+			return respond(http.StatusOK, `{"access_token":"t1","expires_in":"7200"}`)
+		})
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if tok, err := c.Token(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatalf("Token = %q, %v, want context.Canceled", tok, err)
+		}
+		synctest.Wait()
+		if n := fetches.Load(); n != 0 {
+			t.Fatalf("token fetched %d times, want 0", n)
 		}
 	})
 }

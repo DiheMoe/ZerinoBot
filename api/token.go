@@ -17,10 +17,14 @@ const tokenFetchTimeout = 10 * time.Second
 
 const tokenFetchAttempts = 3
 
+// 后台刷新失败，或刷新后的 token 仍在刷新窗口内时，过这么久才再次在后台刷新，避免每次调用都请求认证接口。
+const refreshRetryInterval = 10 * time.Second
+
 type tokenCache struct {
 	mu       sync.Mutex
 	value    string
 	expires  time.Time
+	retryAt  time.Time // 此前不再发起后台刷新
 	inflight *tokenFetch
 }
 
@@ -30,14 +34,25 @@ type tokenFetch struct {
 	err   error
 }
 
-// Token 返回当前有效的 access token，并发刷新会合并为一次请求，刷新失败且旧 token 未过期时降级返回旧值。
+// Token 返回当前有效的 access token，并发刷新会合并为一次请求。
+// 进入过期前 60 秒的刷新窗口后仍立即返回旧 token，并在后台刷新，后台刷新失败后间隔 10 秒才会再次尝试。
+// 没有未过期的 token 时等待刷新完成，ctx 已结束时直接返回 ctx.Err()。
 func (c *Client) Token(ctx context.Context) (string, error) {
 	t := &c.secrets().token
 	t.mu.Lock()
-	if t.value != "" && time.Until(t.expires) > refreshBefore {
+	now := time.Now()
+	if t.value != "" && now.Before(t.expires) {
 		v := t.value
+		if t.expires.Sub(now) <= refreshBefore && t.inflight == nil && !now.Before(t.retryAt) {
+			t.inflight = &tokenFetch{done: make(chan struct{})}
+			go c.fetchToken(t.inflight)
+		}
 		t.mu.Unlock()
 		return v, nil
+	}
+	if err := ctx.Err(); err != nil {
+		t.mu.Unlock()
+		return "", err
 	}
 	f := t.inflight
 	if f == nil {
@@ -75,11 +90,15 @@ func (c *Client) fetchToken(f *tokenFetch) {
 	})
 	t := &c.secrets().token
 	t.mu.Lock()
+	now := time.Now()
 	if err == nil {
 		t.value = value
 		t.expires = expires
-	} else if t.value != "" && time.Now().Before(t.expires) {
+	} else if t.value != "" && now.Before(t.expires) {
 		value, err = t.value, nil
+	}
+	if t.value == "" || t.expires.Sub(now) <= refreshBefore {
+		t.retryAt = now.Add(refreshRetryInterval)
 	}
 	t.inflight = nil
 	t.mu.Unlock()
