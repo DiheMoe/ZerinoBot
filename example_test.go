@@ -346,3 +346,22 @@ func ExampleCtx_Stream() {
 		return err
 	})
 }
+
+// 处理函数先回一句，得出回答以后在事件之外被动回复同一条消息。
+func ExampleBot_ReplyMessage() {
+	bot := zerino.New("app-id", "app-secret")
+	bot.OnCommand("问").Handle(func(c *zerino.Ctx) error {
+		msg, _ := event.MessageOf(c.Event())
+		chat, msgID, question := c.Origin().Chat, msg.MsgID, c.Route().Args
+		go func() {
+			answer := "关于" + question + "的回答" // 例如等 Agent 想好以后的回答
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			// 事件期间 Ctx 的回复从 1 开始占用序号，这里从 100 开始以免撞号。
+			if _, err := bot.ReplyMessage(ctx, chat, msgID, 100, message.Text(answer)); err != nil {
+				bot.Logger().ErrorContext(ctx, "reply later", "err", err)
+			}
+		}()
+		return c.Reply("让我想想……")
+	})
+}

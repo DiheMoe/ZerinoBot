@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -151,6 +153,9 @@ func TestMediaIsUploadedFirst(t *testing.T) {
 		{"active message from the bot", groupMsg("1", "m1", "pic"), func(c *Ctx, m *message.Message) (api.SentMessage, error) {
 			return c.bot.SendProactive(c, event.Chat{UserOpenID: "u2"}, m)
 		}, "/v2/users/u2", ""},
+		{"reply from the bot", groupMsg("1", "m1", "pic"), func(c *Ctx, m *message.Message) (api.SentMessage, error) {
+			return c.bot.ReplyMessage(c, event.Chat{UserOpenID: "u2"}, "msg-9", 7, m)
+		}, "/v2/users/u2", `,"msg_id":"msg-9","msg_seq":7`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -175,6 +180,72 @@ func TestMediaIsUploadedFirst(t *testing.T) {
 			})
 		})
 	}
+}
+
+// 事件处理函数之外的被动回复使用调用方给的序号，并记入原消息的 TriggeredMessages，“正在输入”不记录。
+func TestBotReplyMessageOutsideTheHandler(t *testing.T) {
+	b, f := newTestBot(WithTriggeredMessages())
+	ctx := t.Context()
+	group := event.Chat{GroupOpenID: "g1"}
+	sent, err := b.ReplyMessage(ctx, group, "msg-1", 5, message.Text("answer"))
+	if err != nil || sent.ID != "sent-1" {
+		t.Fatalf("ReplyMessage = %+v, %v, want sent-1", sent, err)
+	}
+	if _, err := b.ReplyMessage(ctx, group, "msg-1", 6, message.Typing(5*time.Second)); err != nil {
+		t.Fatalf("ReplyMessage(typing) = %v", err)
+	}
+	calls := f.recorded()
+	if len(calls) != 2 || calls[0] != (apiCall{"POST", "/v2/groups/g1/messages", `{"msg_type":0,"content":"answer","msg_id":"msg-1","msg_seq":5}`}) ||
+		!strings.Contains(calls[1].Body, `"msg_id":"msg-1","msg_seq":6`) {
+		t.Fatalf("API calls = %+v, want the answer with msg_seq 5 and typing with msg_seq 6", calls)
+	}
+	triggered, err := b.TriggeredMessages(ctx, "msg-1")
+	if err != nil || len(triggered) != 1 || triggered[0].ID != "sent-1" {
+		t.Fatalf("TriggeredMessages = %+v, %v, want only sent-1", triggered, err)
+	}
+}
+
+func TestBotReplyMessageRejectsBadArguments(t *testing.T) {
+	b, f := newTestBot()
+	group := event.Chat{GroupOpenID: "g1"}
+	for _, tc := range []struct {
+		name  string
+		to    event.Chat
+		msgID string
+		seq   int64
+		m     *message.Message
+		want  error // 为 nil 时只要求返回错误
+	}{
+		{"no chat", event.Chat{}, "msg-1", 1, message.Text("a"), ErrNoChat},
+		// 没有 msg_id 的请求会被平台当作主动消息。
+		{"no msg id", group, "", 1, message.Text("a"), ErrNotReplyable},
+		{"zero seq", group, "msg-1", 0, message.Text("a"), nil},
+		{"invalid message", group, "msg-1", 1, message.Text(""), message.ErrInvalid},
+	} {
+		if _, err := b.ReplyMessage(t.Context(), tc.to, tc.msgID, tc.seq, tc.m); err == nil || tc.want != nil && !errors.Is(err, tc.want) {
+			t.Errorf("%s: ReplyMessage error = %v, want %v", tc.name, err, tc.want)
+		}
+	}
+	checkCalls(t, f, nil)
+}
+
+// 网络错误后重试沿用同一个序号，平台据此识别出重复的请求。
+func TestBotReplyMessageRetriesWithTheSameSeq(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, f := newTestBot()
+		var failed atomic.Bool
+		f.hook = func(_ context.Context, call apiCall) error {
+			if strings.HasSuffix(call.Path, "/messages") && failed.CompareAndSwap(false, true) {
+				return errors.New("connection reset by peer")
+			}
+			return nil
+		}
+		if _, err := b.ReplyMessage(t.Context(), event.Chat{UserOpenID: "u1"}, "msg-1", 3, message.Text("a")); err != nil {
+			t.Fatalf("ReplyMessage = %v, want nil after a retry", err)
+		}
+		attempt := apiCall{"POST", "/v2/users/u1/messages", `{"msg_type":0,"content":"a","msg_id":"msg-1","msg_seq":3}`}
+		checkCalls(t, f, []apiCall{attempt, attempt})
+	})
 }
 
 func TestSentMessagesListsRepliesInOrder(t *testing.T) {
