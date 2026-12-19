@@ -183,8 +183,27 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		if ok, err := s.CompareAndSwap(ctx, "cas-expiring", []byte("v"), []byte("w"), shortTTL); err != nil || !ok {
 			t.Fatalf("CompareAndSwap(cas-expiring) = %v, %v, want true", ok, err)
 		}
+		if err := s.Set(ctx, "stale", []byte("v"), shortTTL); err != nil {
+			t.Fatal(err)
+		}
 
 		time.Sleep(expiryWait)
+
+		// 调用方在过期前 Get 到的值，过期后再用来做 CompareAndSwap 不能成功，否则一个已经作废的状态会被续上。
+		// 须在其他读取之前做，以免实现在读取时顺带删掉过期的键而掩盖 CompareAndSwap 本身的问题。
+		if ok, err := s.CompareAndSwap(ctx, "stale", []byte("v"), []byte("w"), 0); err != nil || ok {
+			t.Errorf("CompareAndSwap(stale) with its value before expiry = %v, %v, want false", ok, err)
+		}
+		if _, err := s.Get(ctx, "stale"); !errors.Is(err, store.ErrNotFound) {
+			t.Errorf("Get(stale) after a CompareAndSwap with its old value error = %v, want ErrNotFound", err)
+		}
+		// 反方向：过期的键不能被当作还存在。
+		if ok, err := s.CompareAndSwap(ctx, "stale", nil, []byte("w"), 0); err != nil || !ok {
+			t.Errorf("CompareAndSwap(stale) requiring the expired key to be absent = %v, %v, want true", ok, err)
+		}
+		if got, err := s.Get(ctx, "stale"); err != nil || string(got) != "w" {
+			t.Errorf("Get(stale) after recreating it = %q, %v, want w", got, err)
+		}
 
 		for _, key := range []string{"short", "nx", "cas", "cas-expiring"} {
 			if _, err := s.Get(ctx, key); !errors.Is(err, store.ErrNotFound) {
