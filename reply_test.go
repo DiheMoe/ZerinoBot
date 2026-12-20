@@ -229,6 +229,39 @@ func TestBotReplyMessageRejectsBadArguments(t *testing.T) {
 	checkCalls(t, f, nil)
 }
 
+// 发送前校验没通过的消息没有发出去，api.Rejected 要认得出来，调用方才能放心改用别的发法。
+func TestInvalidMessagesAreRejected(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b, f := newTestBot()
+		empty := message.Text("")
+		type result struct {
+			name string
+			err  error
+		}
+		var results recorder[result]
+		b.OnCommand("ask").Handle(func(c *Ctx) error {
+			_, err := c.ReplyMessage(empty)
+			results.add(result{"Ctx.ReplyMessage", err})
+			return nil
+		})
+		runOne(t, b, groupMsg("1", "m1", "ask"))
+		ctx, group := t.Context(), event.Chat{GroupOpenID: "g1"}
+		_, err := b.ReplyMessage(ctx, group, "msg-1", 1, empty)
+		results.add(result{"Bot.ReplyMessage", err})
+		_, err = b.SendProactive(ctx, group, empty)
+		results.add(result{"Bot.SendProactive", err})
+		for _, r := range results.all() {
+			if !errors.Is(r.err, message.ErrInvalid) || !api.Rejected(r.err) {
+				t.Errorf("%s error = %v, Rejected = %v, want an invalid message error that Rejected reports", r.name, r.err, api.Rejected(r.err))
+			}
+		}
+		if n := len(results.all()); n != 3 {
+			t.Errorf("got %d results, want 3", n)
+		}
+		checkCalls(t, f, nil)
+	})
+}
+
 // 网络错误后重试沿用同一个序号，平台据此识别出重复的请求。
 func TestBotReplyMessageRetriesWithTheSameSeq(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

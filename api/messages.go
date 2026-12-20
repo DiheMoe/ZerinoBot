@@ -9,8 +9,6 @@ import (
 	"github.com/DiheMoe/ZerinoBot/message"
 )
 
-const codeDuplicateMsgSeq = 40054005
-
 const replyAttempts = 3
 
 const (
@@ -159,25 +157,28 @@ func (c *Client) sendMessage(ctx context.Context, route, openID string, req Mess
 	return sentMessage(f), nil
 }
 
-// 重试收到 codeDuplicateMsgSeq 说明前一次请求已送达，首次收到则照常报错。
 func (c *Client) sendReply(ctx context.Context, route, openID string, w wireMessage) (SentMessage, error) {
 	var sent SentMessage
+	attempts := 0
 	err := retry(ctx, replyAttempts, func(attempt int) error {
+		attempts++
 		f, err := sendLenient(ctx, c, w, route, openID)
 		if err == nil {
 			sent = sentMessage(f)
 			return nil
 		}
-		var apiErr *Error
-		if attempt > 0 && errors.As(err, &apiErr) && apiErr.Code == codeDuplicateMsgSeq {
+		if attempt > 0 && errors.Is(err, ErrDuplicateMsgSeq) {
 			return nil
 		}
 		return err
 	})
-	if err != nil {
-		return SentMessage{}, err
+	if err == nil {
+		return sent, nil
 	}
-	return sent, nil
+	if attempts > 1 {
+		err = maybeSentError{err}
+	}
+	return SentMessage{}, err
 }
 
 // RecallGroupMessage 撤回机器人在群里发出的消息，对应 DELETE /v2/groups/{group_openid}/messages/{message_id}。

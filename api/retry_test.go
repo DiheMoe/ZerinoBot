@@ -36,6 +36,9 @@ func TestPassiveReplyRetry(t *testing.T) {
 	duplicateSeq := func() *http.Response {
 		return respond(http.StatusBadRequest, `{"err_code":40054005,"message":"消息被去重，请检查请求msgseq"}`)
 	}
+	replyLimited := func() *http.Response {
+		return respond(http.StatusBadRequest, `{"err_code":40034128,"message":"被动回复次数超限"}`)
+	}
 	byMsgID := MessageRequest{Message: message.Text("hi"), MsgID: "m1", MsgSeq: 1}
 	byEventID := MessageRequest{Message: message.Text("hi"), EventID: "e1", MsgSeq: 1}
 	active := MessageRequest{Message: message.Text("hi")}
@@ -46,6 +49,8 @@ func TestPassiveReplyRetry(t *testing.T) {
 		responses  []func() *http.Response // 平台依次对每个请求的响应
 		wantID     string
 		wantStatus int             // 返回的 *Error 的 HTTP 状态码。为 0 表示不返回错误
+		wantIs     error           // 返回的错误还须满足 errors.Is
+		rejected   bool            // Rejected 对返回的错误的结果
 		wantGaps   []time.Duration // 相邻两个请求之间的间隔
 	}{
 		{
@@ -70,7 +75,29 @@ func TestPassiveReplyRetry(t *testing.T) {
 			responses:  []func() *http.Response{duplicateSeq},
 			wantID:     "",
 			wantStatus: http.StatusBadRequest,
+			wantIs:     ErrDuplicateMsgSeq,
+			rejected:   true,
 			wantGaps:   nil,
+		},
+		{
+			name:       "refused on the first attempt",
+			req:        byMsgID,
+			responses:  []func() *http.Response{replyLimited},
+			wantID:     "",
+			wantStatus: http.StatusBadRequest,
+			wantIs:     ErrPassiveWindowClosed,
+			rejected:   true,
+			wantGaps:   nil,
+		},
+		{
+			name:       "refused after an attempt that may have been sent",
+			req:        byMsgID,
+			responses:  []func() *http.Response{badGateway, replyLimited},
+			wantID:     "",
+			wantStatus: http.StatusBadRequest,
+			wantIs:     ErrPassiveWindowClosed,
+			rejected:   false,
+			wantGaps:   []time.Duration{500 * time.Millisecond},
 		},
 		{
 			name:       "replies by event_id are not retried",
@@ -110,6 +137,12 @@ func TestPassiveReplyRetry(t *testing.T) {
 				var apiErr *Error
 				if tt.wantStatus != 0 && (!errors.As(err, &apiErr) || apiErr.HTTPStatus != tt.wantStatus) {
 					t.Fatalf("SendGroupMessage error = %v, want *Error with HTTP %d", err, tt.wantStatus)
+				}
+				if tt.wantIs != nil && !errors.Is(err, tt.wantIs) {
+					t.Errorf("SendGroupMessage error = %v, want one matching %v", err, tt.wantIs)
+				}
+				if got := Rejected(err); got != tt.rejected {
+					t.Errorf("Rejected(%v) = %v, want %v", err, got, tt.rejected)
 				}
 				if got.ID != tt.wantID {
 					t.Errorf("SentMessage.ID = %q, want %q", got.ID, tt.wantID)
