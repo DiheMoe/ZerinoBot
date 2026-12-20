@@ -94,7 +94,7 @@ func readCommandsLinear(routes []route, prefixes []string, text string) []comman
 		if !ok {
 			continue
 		}
-		var spaced string
+		var spaced, longest string
 		for i := range routes {
 			r := &routes[i]
 			if r.info.Kind != RouteCommand {
@@ -107,11 +107,16 @@ func readCommandsLinear(routes []route, prefixes []string, text string) []comman
 				}
 				if c, _ := utf8.DecodeRuneInString(rest); rest == "" || unicode.IsSpace(c) {
 					spaced = name
+				} else if r.noSpace && len(name) > len(longest) {
+					longest = name
 				}
 			}
 		}
-		if spaced != "" {
+		switch {
+		case spaced != "":
 			reads = append(reads, commandRead{name: spaced, args: strings.TrimSpace(s[len(spaced):])})
+		case longest != "":
+			reads = append(reads, commandRead{name: longest, args: strings.TrimSpace(s[len(longest):]), noSpace: true})
 		}
 	}
 	return reads
@@ -133,7 +138,7 @@ func textCtx(t *testing.T, b *Bot, text string) *Ctx {
 	return &s.root
 }
 
-// 建索引后的路由结果须与逐条检查全部路由完全一致：命中哪些路由、顺序以及 Matched、Args、Submatches。
+// 建索引后的路由结果须与逐条检查全部路由完全一致：命中哪些路由、顺序以及 Matched、Args、Submatches、NoSpace。
 func TestRouteIndexAgreesWithLinearScan(t *testing.T) {
 	names := []string{"天气", "天", "天气预报", "help", "h", "ping", "pin", "Ping", "来一份", "!x", "/x", "\xff"}
 	prefixes := []string{"来", "来一份", "!", "!!", "/", "天气", "h", "p", "\xe3\x80"}
@@ -167,6 +172,9 @@ func TestRouteIndexAgreesWithLinearScan(t *testing.T) {
 			switch rng.IntN(8) {
 			case 0, 1:
 				kind, m = "command", b.OnCommand(pick(names, 3)...)
+				if rng.IntN(2) == 0 {
+					m.AllowNoSpace()
+				}
 			case 2, 3:
 				kind, m = "prefix", b.OnPrefix(pick(prefixes, 3)...)
 			case 4:
@@ -213,7 +221,8 @@ func TestRouteIndexAgreesWithLinearScan(t *testing.T) {
 			want := hits
 			if !slices.EqualFunc(got, want, func(x, y routeHit) bool {
 				return x.label == y.label && x.route.Kind == y.route.Kind && x.route.Matched == y.route.Matched &&
-					x.route.Args == y.route.Args && slices.Equal(x.route.Submatches, y.route.Submatches)
+					x.route.Args == y.route.Args && slices.Equal(x.route.Submatches, y.route.Submatches) &&
+					x.route.NoSpace == y.route.NoSpace
 			}) {
 				t.Fatalf("bot %d, text %q:\n got  %+v\n want %+v", bot, text, got, want)
 			}

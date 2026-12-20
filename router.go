@@ -54,6 +54,7 @@ type Route struct {
 	Matched    string   // 命中的命令名、前缀、后缀、关键词或完全匹配文本
 	Args       string   // 命令、前缀或后缀去除匹配部分和首尾空白后的剩余文本
 	Submatches []string // 正则匹配结果
+	NoSpace    bool     // 命令名后面直接接着参数、中间没有空白，只出现在打开了 [Matcher.AllowNoSpace] 的命令路由上
 }
 
 // matchFunc 判断事件是否命中路由，text 为 [Ctx.Text]，由 routeEvent 每个事件只算一次。
@@ -128,6 +129,7 @@ type route struct {
 	plugin    *pluginRun
 	match     matchFunc
 	text      bool // 只匹配消息事件
+	noSpace   bool // 命令名后面可以直接接参数
 	rules     []Rule
 	priority  int
 	cont      bool
@@ -151,6 +153,7 @@ func (b *Bot) build(run *pluginRun) {
 			plugin:    run,
 			match:     m.match,
 			text:      m.kind != RouteMessage && m.kind != RouteEvent,
+			noSpace:   m.noSpace,
 			rules:     slices.Concat(p.rules, m.rules),
 			priority:  m.priority,
 			cont:      m.cont,
@@ -252,8 +255,8 @@ func (b *Bot) routeEvent(c *Ctx) error {
 func (r *route) matchCommand(reads []commandRead) (Route, bool) {
 	for _, name := range r.info.Patterns {
 		for _, read := range reads {
-			if read.name == name {
-				return Route{Matched: name, Args: read.args}, true
+			if read.name == name && (!read.noSpace || r.noSpace) {
+				return Route{Matched: name, Args: read.args, NoSpace: read.noSpace}, true
 			}
 		}
 	}

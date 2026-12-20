@@ -144,6 +144,8 @@ func (p *Plugin) OnMessage() *Matcher {
 }
 
 // OnCommand 注册命令路由，匹配带有 [WithCommandPrefixes] 前缀且后接空白或结尾的命令名。
+// 命令名后面的文字去掉首尾空白后作为 [Route] 的 Args。
+// 要让命令名后面不加空白、直接接参数也命中，用 [Matcher.AllowNoSpace]。
 // names 为空、含空串或空白字符时 panic。
 func (p *Plugin) OnCommand(names ...string) *Matcher {
 	names = checkCommandNames(names)
@@ -207,6 +209,7 @@ type Matcher struct {
 	priority  int
 	cont      bool
 	noTimeout bool
+	noSpace   bool
 	h         Handler
 }
 
@@ -233,6 +236,30 @@ func (m *Matcher) Continue() *Matcher {
 // 事件级中间件与 [WithOnError] 仍使用事件原始的 Ctx。
 func (m *Matcher) NoTimeout() *Matcher {
 	m.p.change(func() { m.noTimeout = true })
+	return m
+}
+
+// AllowNoSpace 让命令路由在命令名后面不加空白、直接接参数时也命中。
+// 例如 OnCommand("骰子") 也命中“骰子2d6”，[Route] 的 Args 为“2d6”，NoSpace 为 true。
+// 命令前缀与 Args 的规则不变，前缀为 "/" 时“/骰子2d6”同样命中。
+// 不是 OnCommand 注册的路由调用时 panic。
+//
+// 一条消息先按路由表里全部的命令名（包括其他插件的）读出命令，每个命令前缀各读一次，命令名与读法相同的命令路由才会命中：
+//   - 去掉命令前缀后的第一个词（到空白或结尾为止）是命令名时，读作这个命令名。
+//     因此后接空白的写法优先，有“骰”和“骰子”两条命令时，“骰子 2d6”一定读作“骰子”。
+//   - 否则读作开头最长的、打开了 AllowNoSpace 的命令名。
+//     例如“记忆”和“记忆添加”都打开时，“记忆添加买牛奶”读作“记忆添加”，参数为“买牛奶”。
+//     只有“骰”打开、“骰子”没打开时，“骰子2d6”读作“骰”，参数为“子2d6”。
+//
+// 读法只取决于有哪些命令名、其中哪些打开了 AllowNoSpace，与路由的优先级、规则和处理结果无关。
+// 读出的命令没有路由处理（规则不通过或返回 [SkipRoute]）时，消息照常交给后续的非命令路由，不会改按较短的命令名交给别的命令路由。
+// 上例中“记忆添加”的路由跳过“记忆添加买牛奶”时，“记忆”的路由不会收到参数为“添加买牛奶”的消息。
+// 没有打开 AllowNoSpace 的路由不受这些规则影响，只在命令名后接空白或结尾时命中。
+func (m *Matcher) AllowNoSpace() *Matcher {
+	if m.kind != RouteCommand {
+		panic("zerino: AllowNoSpace on a route not registered with OnCommand")
+	}
+	m.p.change(func() { m.noSpace = true })
 	return m
 }
 

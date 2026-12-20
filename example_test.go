@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -363,5 +364,26 @@ func ExampleBot_ReplyMessage() {
 			}
 		}()
 		return c.Reply("让我想想……")
+	})
+}
+
+// 允许命令名后面直接接参数，并用 NoSpace 区分两种写法。
+func ExampleMatcher_AllowNoSpace() {
+	bot := zerino.New("app-id", "app-secret")
+	bot.OnCommand("汇率").AllowNoSpace().Handle(func(c *zerino.Ctx) error {
+		r := c.Route() // “汇率100美元”和“汇率 100美元”的 Args 都是“100美元”
+		currency := strings.TrimLeft(r.Args, "0123456789.")
+		amount := r.Args[:len(r.Args)-len(currency)]
+		if amount == "" {
+			if r.NoSpace {
+				// 直接接着的不是金额，例如“汇率怎么算”，多半不是在用这个命令，交给后面的路由。
+				return zerino.SkipRoute
+			}
+			return c.Reply("用法：汇率 100美元")
+		}
+		return c.Reply(amount + currency + "约合……")
+	})
+	bot.OnMessage().Rules(rule.OnlyToMe).Priority(100).Handle(func(c *zerino.Ctx) error {
+		return c.Reply("交给 Agent 回答")
 	})
 }

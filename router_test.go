@@ -443,3 +443,95 @@ func TestNoTimeout(t *testing.T) {
 		}
 	})
 }
+
+func TestCommandArgsCanFollowTheNameDirectly(t *testing.T) {
+	type command struct {
+		names   []string
+		noSpace bool
+	}
+	atBot := func(content string) *event.GroupMessage {
+		m := groupMessage("", true)
+		m.Content = content
+		return m
+	}
+	tests := []struct {
+		name     string
+		commands []command
+		ev       event.Event
+		want     *Route // nil 表示不命中，Kind 和 Plugin 不用填
+	}{
+		{"attached args", []command{{[]string{"骰子"}, true}}, groupEvent("骰子2d6"),
+			&Route{Patterns: []string{"骰子"}, Matched: "骰子", Args: "2d6", NoSpace: true}},
+		{"attached args without AllowNoSpace", []command{{[]string{"骰子"}, false}}, groupEvent("骰子2d6"), nil},
+		{"space", []command{{[]string{"骰子"}, true}}, groupEvent("骰子 2d6"),
+			&Route{Patterns: []string{"骰子"}, Matched: "骰子", Args: "2d6"}},
+		{"full-width space", []command{{[]string{"骰子"}, true}}, groupEvent("骰子　2d6"),
+			&Route{Patterns: []string{"骰子"}, Matched: "骰子", Args: "2d6"}},
+		{"digits and chinese after the name", []command{{[]string{"汇率"}, true}}, groupEvent("汇率100美元 "),
+			&Route{Patterns: []string{"汇率"}, Matched: "汇率", Args: "100美元", NoSpace: true}},
+		{"second name of a command", []command{{[]string{"骰子", "roll"}, true}}, groupEvent("roll2d6"),
+			&Route{Patterns: []string{"骰子", "roll"}, Matched: "roll", Args: "2d6", NoSpace: true}},
+		{"slash prefix", []command{{[]string{"骰子"}, true}}, groupEvent("/骰子2d6"),
+			&Route{Patterns: []string{"骰子"}, Matched: "骰子", Args: "2d6", NoSpace: true}},
+		{"at bot right before the name", []command{{[]string{"骰子"}, true}}, atBot("<@BOT1>骰子2d6"),
+			&Route{Patterns: []string{"骰子"}, Matched: "骰子", Args: "2d6", NoSpace: true}},
+		{"longest name", []command{{[]string{"记忆"}, true}, {[]string{"记忆添加"}, true}}, groupEvent("记忆添加买牛奶"),
+			&Route{Patterns: []string{"记忆添加"}, Matched: "记忆添加", Args: "买牛奶", NoSpace: true}},
+		{"shorter name", []command{{[]string{"记忆"}, true}, {[]string{"记忆添加"}, true}}, groupEvent("记忆查看"),
+			&Route{Patterns: []string{"记忆"}, Matched: "记忆", Args: "查看", NoSpace: true}},
+		{"space before a shorter attached name", []command{{[]string{"骰"}, true}, {[]string{"骰子"}, false}}, groupEvent("骰子 2d6"),
+			&Route{Patterns: []string{"骰子"}, Matched: "骰子", Args: "2d6"}},
+		{"longest among names allowing no space", []command{{[]string{"骰"}, true}, {[]string{"骰子"}, false}}, groupEvent("骰子2d6"),
+			&Route{Patterns: []string{"骰"}, Matched: "骰", Args: "子2d6", NoSpace: true}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			b, _ := newTestBot()
+			var got *Route
+			for i, cmd := range tt.commands {
+				// 先注册的优先级更高，读法与优先级无关。
+				m := b.OnCommand(cmd.names...).Priority(-i)
+				if cmd.noSpace {
+					m.AllowNoSpace()
+				}
+				m.Handle(func(c *Ctx) error {
+					if got != nil {
+						t.Errorf("a second route matched: %+v after %+v", c.Route(), *got)
+					}
+					r := c.Route()
+					got = &r
+					return nil
+				})
+			}
+			if _, err := handle(t, b, tt.ev); err != nil {
+				t.Fatal(err)
+			}
+			if tt.want != nil {
+				tt.want.Kind = RouteCommand
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("Route() = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSkippedCommandIsNotReadAsAShorterCommand(t *testing.T) {
+	b, _ := newTestBot()
+	var log []string
+	b.OnCommand("记忆添加").AllowNoSpace().Handle(func(*Ctx) error { return SkipRoute })
+	b.OnCommand("记忆").AllowNoSpace().Handle(func(c *Ctx) error {
+		log = append(log, "记忆 "+c.Route().Args)
+		return nil
+	})
+	b.OnPrefix("记忆").Priority(1).Handle(func(c *Ctx) error {
+		log = append(log, "prefix "+c.Route().Args)
+		return nil
+	})
+	if _, err := handle(t, b, groupEvent("记忆添加买牛奶")); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"prefix 添加买牛奶"}; !slices.Equal(log, want) {
+		t.Fatalf("log = %q, want %q", log, want)
+	}
+}

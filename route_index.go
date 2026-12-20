@@ -16,6 +16,7 @@ type routeIndex struct {
 
 	commands   map[string][]int32
 	maxCommand int
+	noSpace    prefixTrie // 打开了 AllowNoSpace 的命令路由，按命令名
 	full       map[string][]int32
 	maxFull    int
 	prefixes   prefixTrie
@@ -31,6 +32,9 @@ func newRouteIndex(routes []route) routeIndex {
 			for _, name := range r.info.Patterns {
 				x.commands = addIndex(x.commands, name, id)
 				x.maxCommand = max(x.maxCommand, len(name))
+				if r.noSpace {
+					x.noSpace.insert(name, id)
+				}
 			}
 		case RouteFullMatch:
 			for _, s := range r.info.Patterns {
@@ -58,9 +62,10 @@ func addIndex(m map[string][]int32, key string, id int32) map[string][]int32 {
 	return m
 }
 
-// commandRead 是消息去掉一个命令前缀后读出的命令。
+// commandRead 是消息去掉一个命令前缀后读出的命令，规则见 [Matcher.AllowNoSpace]。
 type commandRead struct {
 	name, args string
+	noSpace    bool // 命令名后面直接接着参数
 }
 
 // candidates 把消息文本 text 在索引中命中的路由按位置升序、去重后追加到 dst，并按命令前缀的顺序把读出的命令追加到 reads。
@@ -81,11 +86,15 @@ func (x *routeIndex) candidates(dst []int32, reads []commandRead, commandPrefixe
 }
 
 // readCommand 从去掉命令前缀的文本 s 读出命令追加到 reads，并把读出的命令名的路由加入 dst。
+// 走到第二个分支时，命令名后面一定还有非空白的文字，否则这个命令名就是第一个词，第一个分支已经读出它。
 func (x *routeIndex) readCommand(dst []int32, reads []commandRead, s string) ([]int32, []commandRead) {
 	if name, ok := firstWord(s, x.maxCommand); ok {
 		if ids := x.commands[name]; len(ids) > 0 {
 			return addCandidates(dst, ids), append(reads, commandRead{name: name, args: strings.TrimSpace(s[len(name):])})
 		}
+	}
+	if n, ids := x.noSpace.longest(s); n > 0 {
+		return addCandidates(dst, ids), append(reads, commandRead{name: s[:n], args: strings.TrimSpace(s[n:]), noSpace: true})
 	}
 	return dst, reads
 }
@@ -147,6 +156,27 @@ func (t *prefixTrie) insert(prefix string, id int32) {
 	if ids := t.nodes[n].routes; len(ids) == 0 || ids[len(ids)-1] != id {
 		t.nodes[n].routes = append(ids, id)
 	}
+}
+
+// longest 返回 s 开头最长的、有路由在此结束的前缀的长度和这些路由，没有时返回 0。
+// 只走到前缀树里最长的前缀为止，不会扫描整条消息。
+func (t *prefixTrie) longest(s string) (n int, ids []int32) {
+	if len(t.nodes) == 0 {
+		return 0, nil
+	}
+	node := int32(0)
+	for i := 0; i < len(s); i++ {
+		edges := t.nodes[node].edges
+		k, ok := slices.BinarySearchFunc(edges, s[i], compareEdge)
+		if !ok {
+			break
+		}
+		node = edges[k].next
+		if routes := t.nodes[node].routes; len(routes) > 0 {
+			n, ids = i+1, routes
+		}
+	}
+	return n, ids
 }
 
 // lookup 沿 text 走前缀树，把途经节点上结束的路由加入 dst。
