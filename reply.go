@@ -49,6 +49,7 @@ func (c *Ctx) Reply(text string) error {
 // ReplyMessage 被动回复当前事件并返回发送结果，超出平台回复窗口返回包装了 [ErrPassiveWindowClosed] 的错误，事件不可回复返回 [ErrNotReplyable]。
 // 未上传的富媒体会在副本上自动上传，复用已上传文件请用 [message.Uploaded]。
 // 回复用户消息遇网络错误或 5xx 时自动重试，详见 [api.SentMessage]。
+// msg_seq 从这条消息的计数取号，规则见 [Bot.ReserveSeqs]。
 func (c *Ctx) ReplyMessage(m *message.Message) (api.SentMessage, error) {
 	if err := m.Validate(); err != nil {
 		return api.SentMessage{}, fmt.Errorf("zerino: reply: %w", err)
@@ -57,7 +58,11 @@ func (c *Ctx) ReplyMessage(m *message.Message) (api.SentMessage, error) {
 	if !ok || !c.hasOrigin {
 		return api.SentMessage{}, ErrNotReplyable
 	}
-	sent, err := c.bot.reply(c, c.origin.Chat, ref, func() int64 { return c.seq.Add(1) }, m)
+	seq, err := c.nextSeq(ref)
+	if err != nil {
+		return api.SentMessage{}, err
+	}
+	sent, err := c.bot.reply(c, c.origin.Chat, ref, seq, m)
 	if err == nil && m.Typing == 0 {
 		c.recordSent(c, sent)
 	}
@@ -67,14 +72,14 @@ func (c *Ctx) ReplyMessage(m *message.Message) (api.SentMessage, error) {
 // ReplyMessage 在事件处理函数之外被动回复 to 中 msgID 指向的用户消息，例如处理函数返回以后才得出的回答。
 // 与 [Ctx.ReplyMessage] 一样先校验 m，并在副本上自动上传未上传的富媒体。
 //
-// seq 是这次回复的 msg_seq，须大于 0 且由调用方分配。
-// 平台拒收同一条消息上用过的序号，而同一条消息的回复可能来自不同的进程和时刻，框架无法在事件之外替调用方计数。
-// 处理这条消息的事件期间，[Ctx] 的回复从 1 开始依次占用序号，这里须避开它们，例如按用途为不同的发送方划分序号区段。
+// seq 是这次回复的 msg_seq，平台拒收同一条消息上用过的序号。
+// seq 传 0 时从这条消息的计数取号，这是推荐的用法，规则见 [Bot.ReserveSeqs]。
+// seq 传正数时使用调用方给的序号，它不经过计数，须避开计数从 1 开始依次分配的序号。
 //
 // 遇网络错误或 5xx 时自动重试（规则见 [api.MessageRequest]），重试沿用同一个 seq。
-// 重试时平台返回序号已用，说明前一次请求已经送达，视为成功，返回值各字段为空；首次请求就返回序号已用时照常返回错误。
+// 重试时平台返回序号已用，按 [api.ErrDuplicateMsgSeq] 的说明视为成功，这时返回值各字段为空。
 //
-// 超出平台回复窗口返回包装了 [ErrPassiveWindowClosed] 的错误，to 为空返回 [ErrNoChat]，msgID 为空返回 [ErrNotReplyable]，seq 小于 1 返回错误。
+// 超出平台回复窗口返回包装了 [ErrPassiveWindowClosed] 的错误，to 为空返回 [ErrNoChat]，msgID 为空返回 [ErrNotReplyable]，seq 小于 0 返回错误。
 // 开启 [WithTriggeredMessages] 时，发出的消息记入 msgID 的 [Bot.TriggeredMessages]。
 func (b *Bot) ReplyMessage(ctx context.Context, to event.Chat, msgID string, seq int64, m *message.Message) (api.SentMessage, error) {
 	if err := m.Validate(); err != nil {
@@ -87,10 +92,17 @@ func (b *Bot) ReplyMessage(ctx context.Context, to event.Chat, msgID string, seq
 	if msgID == "" {
 		return api.SentMessage{}, ErrNotReplyable
 	}
-	if seq < 1 {
-		return api.SentMessage{}, fmt.Errorf("zerino: reply: msg_seq %d is not positive", seq)
+	if seq < 0 {
+		return api.SentMessage{}, fmt.Errorf("zerino: reply: msg_seq %d is negative", seq)
 	}
-	sent, err := b.reply(ctx, to, passiveRef{msgID: msgID}, func() int64 { return seq }, m)
+	ref := passiveRef{msgID: msgID}
+	if seq == 0 {
+		var err error
+		if seq, err = b.reserveSeqs(ctx, ref, 1); err != nil {
+			return api.SentMessage{}, err
+		}
+	}
+	sent, err := b.reply(ctx, to, ref, seq, m)
 	if err == nil && m.Typing == 0 && b.cfg.triggeredMessages {
 		if err := b.recordTriggered(ctx, msgID, sent); err != nil {
 			b.cfg.logger.WarnContext(ctx, "record triggered message", "appid", b.appID, "err", err)
@@ -113,13 +125,13 @@ func (b *Bot) Upload(ctx context.Context, to event.Chat, m *message.Message) (*m
 	return b.upload(ctx, to, m)
 }
 
-// reply 上传 m 中未上传的富媒体并被动回复 ref，上传成功后才调用 seq 取序号，校验和记录由调用方负责。
-func (b *Bot) reply(ctx context.Context, to event.Chat, ref passiveRef, seq func() int64, m *message.Message) (api.SentMessage, error) {
+// reply 上传 m 中未上传的富媒体并用 seq 被动回复 ref，校验和记录由调用方负责。
+func (b *Bot) reply(ctx context.Context, to event.Chat, ref passiveRef, seq int64, m *message.Message) (api.SentMessage, error) {
 	m, err := b.upload(ctx, to, m)
 	if err != nil {
 		return api.SentMessage{}, err
 	}
-	return b.send(ctx, to, api.MessageRequest{Message: m, MsgID: ref.msgID, EventID: ref.eventID, MsgSeq: seq()})
+	return b.send(ctx, to, api.MessageRequest{Message: m, MsgID: ref.msgID, EventID: ref.eventID, MsgSeq: seq})
 }
 
 // SendProactive 向当前事件所在的群或单聊发送主动消息，缺少目标时返回 [ErrNoChat]，其余规则见 [Bot.SendProactive]。
@@ -155,11 +167,15 @@ func (c *Ctx) Stream(contentType api.StreamContentType) (*Stream, error) {
 	if !ok || c.origin.UserOpenID == "" {
 		return nil, ErrNotReplyable
 	}
+	seq, err := c.nextSeq(ref)
+	if err != nil {
+		return nil, fmt.Errorf("zerino: stream: %w", err)
+	}
 	s, err := c.bot.api.NewC2CStream(c.origin.UserOpenID, api.StreamOptions{
 		ContentType: contentType,
 		MsgID:       ref.msgID,
 		EventID:     ref.eventID,
-		MsgSeq:      c.seq.Add(1),
+		MsgSeq:      seq,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zerino: stream: %w", err)

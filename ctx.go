@@ -46,7 +46,10 @@ type eventState struct {
 
 	noDeadline atomic.Bool
 
-	seq atomic.Int64
+	// 预留了还没用的被动回复序号是 [seqNext, seqEnd)。
+	seqMu   sync.Mutex
+	seqNext int64
+	seqEnd  int64
 
 	sentMu sync.Mutex
 	sent   []api.SentMessage

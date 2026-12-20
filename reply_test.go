@@ -219,7 +219,7 @@ func TestBotReplyMessageRejectsBadArguments(t *testing.T) {
 		{"no chat", event.Chat{}, "msg-1", 1, message.Text("a"), ErrNoChat},
 		// 没有 msg_id 的请求会被平台当作主动消息。
 		{"no msg id", group, "", 1, message.Text("a"), ErrNotReplyable},
-		{"zero seq", group, "msg-1", 0, message.Text("a"), nil},
+		{"negative seq", group, "msg-1", -1, message.Text("a"), nil},
 		{"invalid message", group, "msg-1", 1, message.Text(""), message.ErrInvalid},
 	} {
 		if _, err := b.ReplyMessage(t.Context(), tc.to, tc.msgID, tc.seq, tc.m); err == nil || tc.want != nil && !errors.Is(err, tc.want) {

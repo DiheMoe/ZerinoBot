@@ -36,6 +36,7 @@ const (
 	dedupArea     = "dedup"
 	onceArea      = "once"
 	triggeredArea = "triggered"
+	msgseqArea    = "msgseq"
 )
 
 const stuckWarnAfter = 5 * time.Second
@@ -57,6 +58,7 @@ type Bot struct {
 	dedupStore     store.Store
 	onceStore      store.Store
 	triggeredStore store.Store
+	seqStore       store.Store
 
 	life *lifecycle.Machine
 
@@ -244,6 +246,7 @@ func New(appID, secret string, opts ...Option) *Bot {
 	b.dedupStore = b.area(dedupArea)
 	b.onceStore = b.area(onceArea)
 	b.triggeredStore = b.area(triggeredArea)
+	b.seqStore = b.area(msgseqArea)
 	b.plugins = []*pluginRun{b.newPluginRun(b.defaultPlugin, "")}
 	return b
 }
@@ -270,12 +273,12 @@ func (b *Bot) Store() store.Store { return b.appStore }
 
 // StoreFor 返回 Bot 的 Store 里名为 name 的独立区域（前缀 zerino:<AppID>:<name>:），供插件库和子包隔离状态。
 // flow 和 gateway 包分别占用了 flow 和 gateway。
-// name 为空、含冒号，或为保留区域 app、dedup、once、triggered 时 panic。
+// name 为空、含冒号，或为保留区域 app、dedup、once、triggered、msgseq 时 panic。
 func (b *Bot) StoreFor(name string) store.Store {
 	switch name {
 	case "":
 		panic("zerino: empty store area name")
-	case appArea, dedupArea, onceArea, triggeredArea:
+	case appArea, dedupArea, onceArea, triggeredArea, msgseqArea:
 		panic("zerino: store area " + strconv.Quote(name) + " is used by the bot itself")
 	}
 	if strings.Contains(name, ":") {

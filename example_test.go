@@ -358,8 +358,8 @@ func ExampleBot_ReplyMessage() {
 			answer := "关于" + question + "的回答" // 例如等 Agent 想好以后的回答
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
-			// 事件期间 Ctx 的回复从 1 开始占用序号，这里从 100 开始以免撞号。
-			if _, err := bot.ReplyMessage(ctx, chat, msgID, 100, message.Text(answer)); err != nil {
+			// seq 传 0 从这条消息的计数取号，不会和 Ctx 的回复或别的副本发的回复重复。
+			if _, err := bot.ReplyMessage(ctx, chat, msgID, 0, message.Text(answer)); err != nil {
 				bot.Logger().ErrorContext(ctx, "reply later", "err", err)
 			}
 		}()
