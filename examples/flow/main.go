@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
-	"strings"
 	"syscall"
 	"time"
 
@@ -20,6 +19,7 @@ import (
 	zerino "github.com/DiheMoe/ZerinoBot"
 	"github.com/DiheMoe/ZerinoBot/api"
 	"github.com/DiheMoe/ZerinoBot/flow"
+	"github.com/DiheMoe/ZerinoBot/message"
 	"github.com/DiheMoe/ZerinoBot/redisstore"
 	"github.com/DiheMoe/ZerinoBot/store"
 	"github.com/DiheMoe/ZerinoBot/webhook"
@@ -36,11 +36,8 @@ func newRegister() *flow.Flow[profile] {
 			return flow.Next, c.Reply("你叫什么？")
 		}).
 		Step(func(c *zerino.Ctx, p *profile) (flow.Action, error) {
-			name := c.Text()
-			if strings.Contains(name, "<qqbot-") {
-				return flow.Retry, c.Reply("名字里不能有平台的标签，请换一个")
-			}
-			p.Name = name
+			// 名字以后会原样出现在回复里，所以让其中的平台标签失效。
+			p.Name = message.EscapeTags(c.Text())
 			return flow.Next, c.Reply("几岁？")
 		}).
 		Step(func(c *zerino.Ctx, p *profile) (flow.Action, error) {

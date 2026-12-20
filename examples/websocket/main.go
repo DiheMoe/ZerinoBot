@@ -7,11 +7,11 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 
 	zerino "github.com/DiheMoe/ZerinoBot"
 	"github.com/DiheMoe/ZerinoBot/gateway"
+	"github.com/DiheMoe/ZerinoBot/message"
 )
 
 func main() {
@@ -21,10 +21,7 @@ func main() {
 		if c.Route().Args == "" {
 			return c.Reply("用法：echo 要复读的内容")
 		}
-		if strings.Contains(c.Route().Args, "<qqbot-") {
-			return c.Reply("这句话我不复读")
-		}
-		return c.Reply(c.Route().Args)
+		return c.Reply(message.EscapeTags(c.Route().Args))
 	})
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

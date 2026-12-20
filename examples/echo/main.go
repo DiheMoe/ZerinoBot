@@ -45,11 +45,8 @@ func setup(bot *zerino.Bot, cfg config) {
 		if slices.ContainsFunc(blocked, func(w string) bool { return strings.Contains(text, w) }) {
 			return c.Reply("这句话我不复读")
 		}
-		// 过滤平台标签以防管理员机器人复读 <qqbot-at-everyone />。
-		if strings.Contains(text, "<qqbot-") {
-			return c.Reply("这句话我不复读")
-		}
-		return c.Reply(text)
+		// 让平台标签失效，以防管理员机器人复读 <qqbot-at-everyone /> 时真的 @ 全体成员。
+		return c.Reply(message.EscapeTags(text))
 	})
 	zerino.On[*event.GroupMemberAdd](bot).Handle(func(c *zerino.Ctx, _ *event.GroupMemberAdd) error {
 		return c.Reply("欢迎新成员")
