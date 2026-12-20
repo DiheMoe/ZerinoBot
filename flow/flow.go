@@ -1,6 +1,7 @@
 package flow
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -84,6 +85,17 @@ func WithMaxRetriesPerStep(n int) Option {
 	}
 	return func(o *options) { o.maxRetries = n }
 }
+
+// Retries 返回当前这一步已经返回 [Retry] 的次数，只在 [Flow.Step] 注册的步骤函数里有效，其他地方返回 0。
+// 它等于 [WithMaxRetriesPerStep] 的上限时，这一步再返回 Retry 就会以 [ExitTooManyRetries] 结束对话。
+// 正在运行的这一次不算在内：例如上限是 3 时，这一步第一次运行时返回 0，前三次都返回 Retry 以后，第四次运行时返回 3，这一次再返回 Retry 就结束对话。
+// 步骤可以在这时直接返回 [End] 并自己回复，以免步骤的回复和 [Flow.OnExit] 的回复都发给同一条消息。
+func Retries(ctx context.Context) int {
+	n, _ := ctx.Value(retriesKey{}).(int)
+	return n
+}
+
+type retriesKey struct{}
 
 // WithCancelOn 设置精确匹配 [zerino.Ctx.Text] 的取消词（自动裁剪首尾空白，后设覆盖前设），裁剪后为空时 panic。
 func WithCancelOn(words ...string) Option {

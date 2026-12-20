@@ -317,6 +317,7 @@ func (e *Engine) runStep(c *zerino.Ctx, f *compiled, states store.Store, st stat
 	// 租约到期即取消步骤 Ctx，避免另一实例接手后双执行。
 	stepCtx, cancel := context.WithDeadline(c, st.LeaseUntil)
 	defer cancel()
+	stepCtx = context.WithValue(stepCtx, retriesKey{}, st.Retries)
 	action, data, err := f.execStep(c.WithContext(stepCtx), st.Step, st.Data)
 	returned = true
 

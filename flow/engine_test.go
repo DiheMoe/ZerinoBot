@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -259,4 +260,37 @@ func TestReadErrorReachesOnError(t *testing.T) {
 	h.GroupAtMessage("g1", "m1", "你好")
 	equal(t, "trace", trace.all(), nil)
 	oneError(t, h, errReadFailed)
+}
+
+func TestStepSeesHowManyTimesItReturnedRetry(t *testing.T) {
+	var trace recorder[string]
+	f := flow.New[struct{}]("quiz", flow.WithMaxRetriesPerStep(2)).
+		Step(func(*zerino.Ctx, *struct{}) (flow.Action, error) { return flow.Next, nil }).
+		Step(func(c *zerino.Ctx, _ *struct{}) (flow.Action, error) {
+			n := flow.Retries(c)
+			trace.add("step 1 retries " + strconv.Itoa(n) + " " + c.Text())
+			switch {
+			case c.Text() == "ok":
+				return flow.Next, nil
+			case n == 2:
+				return flow.End, c.Reply("错太多次了")
+			}
+			return flow.Retry, c.Reply("再试一次")
+		}).
+		Step(func(c *zerino.Ctx, _ *struct{}) (flow.Action, error) {
+			trace.add("step 2 retries " + strconv.Itoa(flow.Retries(c)))
+			return flow.End, nil
+		})
+	h := zerinotest.New(t, routes(t, flow.NewEngine(), f, &trace))
+	for _, text := range []string{"注册", "x", "ok", "y"} {
+		h.GroupAtMessage("g1", "m1", text)
+	}
+	for _, text := range []string{"注册", "x", "x", "x", "after"} {
+		h.GroupAtMessage("g1", "m2", text)
+	}
+	equal(t, "trace", trace.all(), []string{
+		"step 1 retries 0 x", "step 1 retries 1 ok", "step 2 retries 0",
+		"step 1 retries 0 x", "step 1 retries 1 x", "step 1 retries 2 x", "routed after",
+	})
+	equal(t, "replies", h.Texts(), []string{"再试一次", "再试一次", "再试一次", "错太多次了"})
 }
