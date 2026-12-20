@@ -2,6 +2,7 @@ package zerino
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/DiheMoe/ZerinoBot/api"
 )
@@ -22,7 +23,7 @@ var (
 	// ErrAlreadyResponded 表示当前交互已经回应过。
 	ErrAlreadyResponded = errors.New("zerino: interaction already responded")
 
-	// ErrPanic 表示 handler 发生 panic，错误文本包含 panic 值和调用栈。
+	// ErrPanic 表示 handler 发生 panic，错误文本包含 panic 值和调用栈，用 errors.As 取出 [*PanicError] 可以分开拿到这两样。
 	ErrPanic = errors.New("zerino: handler panicked")
 
 	// ErrUnknownApp 表示 Manager 中没有对应 AppID 的 Bot。
@@ -52,3 +53,15 @@ var (
 	// ErrLifecycleBusy 表示等待同一 Bot 或 Manager 的其他生命周期操作超时，或在生命周期钩子中重入调用，见 [Bot] 和 [Manager]。
 	ErrLifecycleBusy = errors.New("zerino: lifecycle busy")
 )
+
+// PanicError 是 handler 发生 panic 时交给 [WithOnError] 的错误，满足 errors.Is(err, ErrPanic)。
+type PanicError struct {
+	Value any    // recover 得到的值
+	Stack []byte // 发生 panic 的 goroutine 的调用栈
+}
+
+// Error 返回包含 panic 值和调用栈的描述，与 [ErrPanic] 的说明一致。
+func (e *PanicError) Error() string { return fmt.Sprintf("%v: %v\n%s", ErrPanic, e.Value, e.Stack) }
+
+// Unwrap 返回 [ErrPanic]。
+func (e *PanicError) Unwrap() error { return ErrPanic }

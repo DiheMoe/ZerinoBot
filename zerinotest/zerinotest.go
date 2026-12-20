@@ -361,7 +361,7 @@ func (h *Harness) FailNext(e *api.Error) {
 	h.failNext = e
 }
 
-// Errors 取出并清空迄今记录的 handler 错误与 panic（包装了 [zerino.ErrPanic]），未取走的错误会在测试结束时导致失败。
+// Errors 取出并清空迄今记录的 handler 错误与 panic（panic 记为 [*zerino.PanicError]），未取走的错误会在测试结束时导致失败。
 func (h *Harness) Errors() []error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -386,7 +386,7 @@ func (h *Harness) track(next zerino.Handler) zerino.Handler {
 			r := recover()
 			failed := err
 			if r != nil {
-				failed = fmt.Errorf("%w: %v\n%s", zerino.ErrPanic, r, debug.Stack())
+				failed = &zerino.PanicError{Value: r, Stack: debug.Stack()}
 			}
 			h.finish(ev, failed)
 			if r != nil {

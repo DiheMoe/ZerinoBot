@@ -359,7 +359,9 @@ func TestPanicIsReportedAndBotKeepsRunning(t *testing.T) {
 		var reported recorder[error]
 		b, _ := newTestBot(WithOnError(func(_ *Ctx, err error) { reported.add(err) }))
 		count, handled := counted()
-		b.OnCommand("boom").Handle(func(*Ctx) error { panic("boom") })
+		// panic 的值带换行时，按第一个换行拆不出调用栈，所以 PanicError 把两样分开给出。
+		const value = "boom\nsecond line"
+		b.OnCommand("boom").Handle(func(*Ctx) error { panic(value) })
 		b.OnCommand("ping").Handle(count)
 		start(t, b)
 		dispatch(t, b, groupMsg("1", "m1", "boom"))
@@ -369,6 +371,10 @@ func TestPanicIsReportedAndBotKeepsRunning(t *testing.T) {
 		errs := reported.all()
 		if len(errs) != 1 || !errors.Is(errs[0], ErrPanic) || handled.Load() != 1 {
 			t.Fatalf("reported = %v, ping handled = %d", errs, handled.Load())
+		}
+		pe, ok := errors.AsType[*PanicError](errs[0])
+		if !ok || pe.Value != value || !bytes.Contains(pe.Stack, []byte("TestPanicIsReportedAndBotKeepsRunning")) {
+			t.Fatalf("reported %#v, want a *PanicError with the panic value and the stack of the handler", errs[0])
 		}
 	})
 }

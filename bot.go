@@ -559,7 +559,7 @@ func (b *Bot) handleEvent(s *eventState, m marker) {
 func (b *Bot) callHandler(c *Ctx) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
-			err = fmt.Errorf("%w: %v\n%s", ErrPanic, r, debug.Stack())
+			err = &PanicError{Value: r, Stack: debug.Stack()}
 		}
 	}()
 	return b.handler(c)
