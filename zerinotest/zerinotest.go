@@ -73,6 +73,10 @@ type Sent struct {
 	Text        string
 	Keyboard    *message.Keyboard
 	Passive     bool
+	MsgType     int    // 平台的 msg_type：0 文字、2 Markdown、6 正在输入、7 富媒体、8 卡片，流式消息为 0
+	MsgID       string // 被动回复的 msg_id
+	EventID     string // 被动回复的 event_id
+	MsgSeq      int64  // 被动回复的 msg_seq
 	Request     Request
 }
 
@@ -550,11 +554,16 @@ func (h *Harness) noteSent(r Request, resp *http.Response) {
 		return
 	}
 	var body struct {
+		MsgType int    `json:"msg_type"`
 		MsgID   string `json:"msg_id"`
 		EventID string `json:"event_id"`
+		MsgSeq  int64  `json:"msg_seq"`
 	}
 	_ = json.Unmarshal(r.Body, &body)
-	s := Sent{Request: r, Passive: body.MsgID != "" || body.EventID != ""}
+	s := Sent{
+		Request: r, Passive: body.MsgID != "" || body.EventID != "",
+		MsgType: body.MsgType, MsgID: body.MsgID, EventID: body.EventID, MsgSeq: body.MsgSeq,
+	}
 	switch parts[2] {
 	case "groups":
 		s.GroupOpenID = parts[3]

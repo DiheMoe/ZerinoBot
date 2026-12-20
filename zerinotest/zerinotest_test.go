@@ -58,13 +58,16 @@ func TestSent(t *testing.T) {
 		group, user, text, path string
 		keyboard                *message.Keyboard
 		passive                 bool
+		msgType                 int
+		byEvent                 bool // 按 event_id 而不是 msg_id 回复
+		seq                     int64
 	}{
-		{"g1", "", "吃什么", "/v2/groups/g1/messages", buttons, true},
-		{"g1", "", "模板", "/v2/groups/g1/messages", template, true},
-		{"g1", "", "主动", "/v2/groups/g1/messages", nil, false},
-		{"g1", "", "点了", "/v2/groups/g1/messages", nil, true},
-		{"", "u1", "你好", "/v2/users/u1/stream_messages", nil, true},
-		{"", "u1", "还有吗", "/v2/users/u1/messages", nil, true},
+		{"g1", "", "吃什么", "/v2/groups/g1/messages", buttons, true, 2, false, 1},
+		{"g1", "", "模板", "/v2/groups/g1/messages", template, true, 2, false, 2},
+		{"g1", "", "主动", "/v2/groups/g1/messages", nil, false, 0, false, 0},
+		{"g1", "", "点了", "/v2/groups/g1/messages", nil, true, 0, true, 1},
+		{"", "u1", "你好", "/v2/users/u1/stream_messages", nil, true, 0, false, 1},
+		{"", "u1", "还有吗", "/v2/users/u1/messages", nil, true, 0, false, 2},
 	}
 	got := h.Sent()
 	if len(got) != len(want) {
@@ -76,6 +79,11 @@ func TestSent(t *testing.T) {
 			!reflect.DeepEqual(g.Keyboard, w.keyboard) || g.Passive != w.passive {
 			t.Errorf("Sent()[%d] = {%q %q %q %q %+v %v}, want %+v",
 				i, g.GroupOpenID, g.UserOpenID, g.Text, g.Request.Path, g.Keyboard, g.Passive, w)
+		}
+		byMsg, byEvent := w.passive && !w.byEvent, w.passive && w.byEvent
+		if g.MsgType != w.msgType || (g.MsgID != "") != byMsg || (g.EventID != "") != byEvent || g.MsgSeq != w.seq {
+			t.Errorf("Sent()[%d] has msg_type %d, msg_id %q, event_id %q and msg_seq %d, want msg_type %d, msg_id set %v, event_id set %v and msg_seq %d",
+				i, g.MsgType, g.MsgID, g.EventID, g.MsgSeq, w.msgType, byMsg, byEvent, w.seq)
 		}
 	}
 	var last map[string]any
