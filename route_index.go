@@ -58,27 +58,40 @@ func addIndex(m map[string][]int32, key string, id int32) map[string][]int32 {
 	return m
 }
 
-// candidates 把消息文本 text 在索引中命中的路由按位置升序、去重后追加到 dst。
-func (x *routeIndex) candidates(dst []int32, commandPrefixes []string, text string) []int32 {
+// commandRead 是消息去掉一个命令前缀后读出的命令。
+type commandRead struct {
+	name, args string
+}
+
+// candidates 把消息文本 text 在索引中命中的路由按位置升序、去重后追加到 dst，并按命令前缀的顺序把读出的命令追加到 reads。
+func (x *routeIndex) candidates(dst []int32, reads []commandRead, commandPrefixes []string, text string) ([]int32, []commandRead) {
 	if len(x.commands) > 0 {
 		for _, p := range commandPrefixes {
 			rest, ok := strings.CutPrefix(text, p)
 			if !ok {
 				continue
 			}
-			if name, ok := firstWord(rest, x.maxCommand); ok {
-				dst = addCandidates(dst, x.commands[name])
-			}
+			dst, reads = x.readCommand(dst, reads, rest)
 		}
 	}
 	if len(x.full) > 0 && len(text) <= x.maxFull {
 		dst = addCandidates(dst, x.full[text])
 	}
-	return x.prefixes.lookup(dst, text)
+	return x.prefixes.lookup(dst, text), reads
+}
+
+// readCommand 从去掉命令前缀的文本 s 读出命令追加到 reads，并把读出的命令名的路由加入 dst。
+func (x *routeIndex) readCommand(dst []int32, reads []commandRead, s string) ([]int32, []commandRead) {
+	if name, ok := firstWord(s, x.maxCommand); ok {
+		if ids := x.commands[name]; len(ids) > 0 {
+			return addCandidates(dst, ids), append(reads, commandRead{name: name, args: strings.TrimSpace(s[len(name):])})
+		}
+	}
+	return dst, reads
 }
 
 // firstWord 返回 s 开头到第一个空白字符之前的部分，长度超过 maxLen 时返回 false。
-// 命令名不含空白，所以 cutCommand 命中某个命令名当且仅当该命令名等于去掉命令前缀后的第一个词。
+// 命令名不含空白，所以命令名后接空白或结尾当且仅当它等于去掉命令前缀后的第一个词。
 // 只检查前 maxLen 字节附近，避免没有空白的长消息被整条扫描。
 func firstWord(s string, maxLen int) (string, bool) {
 	w := s

@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/DiheMoe/ZerinoBot/event"
 )
@@ -45,18 +47,26 @@ func routeLinear(b *Bot, c *Ctx) error {
 		return nil
 	}
 	_, isMsg := event.MessageOf(c.ev)
+	routes := b.table.Load().routes
 	var text string
+	var reads []commandRead
 	if isMsg {
 		text = c.Text()
+		reads = readCommandsLinear(routes, b.cfg.commandPrefixes, text)
 	}
-	routes := b.table.Load().routes
 	var errs []error
 	for i := range routes {
 		r := &routes[i]
 		if r.text && !isMsg {
 			continue
 		}
-		m, ok := r.match(c, text)
+		var m Route
+		var ok bool
+		if r.info.Kind == RouteCommand {
+			m, ok = r.matchCommand(reads)
+		} else {
+			m, ok = r.match(c, text)
+		}
 		if !ok {
 			continue
 		}
@@ -74,6 +84,37 @@ func routeLinear(b *Bot, c *Ctx) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// readCommandsLinear 逐条检查全部命令路由读出命令，作为 routeIndex.candidates 读法的参照。
+func readCommandsLinear(routes []route, prefixes []string, text string) []commandRead {
+	var reads []commandRead
+	for _, p := range prefixes {
+		s, ok := strings.CutPrefix(text, p)
+		if !ok {
+			continue
+		}
+		var spaced string
+		for i := range routes {
+			r := &routes[i]
+			if r.info.Kind != RouteCommand {
+				continue
+			}
+			for _, name := range r.info.Patterns {
+				rest, ok := strings.CutPrefix(s, name)
+				if !ok {
+					continue
+				}
+				if c, _ := utf8.DecodeRuneInString(rest); rest == "" || unicode.IsSpace(c) {
+					spaced = name
+				}
+			}
+		}
+		if spaced != "" {
+			reads = append(reads, commandRead{name: spaced, args: strings.TrimSpace(s[len(spaced):])})
+		}
+	}
+	return reads
 }
 
 func textCtx(t *testing.T, b *Bot, text string) *Ctx {

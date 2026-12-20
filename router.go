@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/DiheMoe/ZerinoBot/event"
 )
@@ -58,23 +57,8 @@ type Route struct {
 }
 
 // matchFunc 判断事件是否命中路由，text 为 [Ctx.Text]，由 routeEvent 每个事件只算一次。
+// 命令路由没有 matchFunc，由 [route.matchCommand] 对照整张路由表读出的命令判定。
 type matchFunc func(c *Ctx, text string) (Route, bool)
-
-func cutCommand(text, name string, prefixes []string) (args string, ok bool) {
-	for _, prefix := range prefixes {
-		rest, ok := strings.CutPrefix(text, prefix)
-		if !ok {
-			continue
-		}
-		if rest, ok = strings.CutPrefix(rest, name); !ok {
-			continue
-		}
-		if r, _ := utf8.DecodeRuneInString(rest); rest == "" || unicode.IsSpace(r) {
-			return strings.TrimSpace(rest), true
-		}
-	}
-	return "", false
-}
 
 func cutPrefix(text, prefix string) (string, bool) {
 	rest, ok := strings.CutPrefix(text, prefix)
@@ -95,17 +79,6 @@ func firstOf(patterns []string, cut func(text, pattern string) (args string, ok 
 		for _, p := range patterns {
 			if args, ok := cut(text, p); ok {
 				return Route{Matched: p, Args: args}, true
-			}
-		}
-		return Route{}, false
-	}
-}
-
-func commandMatch(names []string) matchFunc {
-	return func(c *Ctx, text string) (Route, bool) {
-		for _, name := range names {
-			if args, ok := cutCommand(text, name, c.bot.cfg.commandPrefixes); ok {
-				return Route{Matched: name, Args: args}, true
 			}
 		}
 		return Route{}, false
@@ -228,9 +201,10 @@ func (b *Bot) routeEvent(c *Ctx) error {
 	t := b.table.Load()
 	// 按路由表顺序合并两路下标：索引筛出的候选（通常只有几条）和必须逐条检查的路由。
 	var buf [16]int32
-	cands := buf[:0]
+	var readBuf [2]commandRead
+	cands, reads := buf[:0], readBuf[:0]
 	if isMsg {
-		cands = t.index.candidates(cands, b.cfg.commandPrefixes, text)
+		cands, reads = t.index.candidates(cands, reads, b.cfg.commandPrefixes, text)
 	}
 	scan := t.index.scan
 	var errs []error
@@ -248,7 +222,13 @@ func (b *Bot) routeEvent(c *Ctx) error {
 		if r.text && !isMsg {
 			continue
 		}
-		m, ok := r.match(c, text)
+		var m Route
+		var ok bool
+		if r.info.Kind == RouteCommand {
+			m, ok = r.matchCommand(reads)
+		} else {
+			m, ok = r.match(c, text)
+		}
 		if !ok {
 			continue
 		}
@@ -266,6 +246,18 @@ func (b *Bot) routeEvent(c *Ctx) error {
 			return joinRouteErrors(errs)
 		}
 	}
+}
+
+// matchCommand 在消息读出的命令 reads 里找本路由的命令名，先按命令名的注册顺序，再按命令前缀的顺序。
+func (r *route) matchCommand(reads []commandRead) (Route, bool) {
+	for _, name := range r.info.Patterns {
+		for _, read := range reads {
+			if read.name == name {
+				return Route{Matched: name, Args: read.args}, true
+			}
+		}
+	}
+	return Route{}, false
 }
 
 func joinRouteErrors(errs []error) error {

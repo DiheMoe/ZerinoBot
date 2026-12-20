@@ -147,7 +147,7 @@ func (p *Plugin) OnMessage() *Matcher {
 // names 为空、含空串或空白字符时 panic。
 func (p *Plugin) OnCommand(names ...string) *Matcher {
 	names = checkCommandNames(names)
-	return p.add(RouteCommand, names, commandMatch(names))
+	return p.add(RouteCommand, names, nil)
 }
 
 // OnRegex 注册正则路由，匹配结果写入 [Ctx.Route] 的 Submatches，pattern 非法时 panic。
