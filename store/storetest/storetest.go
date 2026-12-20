@@ -186,6 +186,9 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		if err := s.Set(ctx, "stale", []byte("v"), shortTTL); err != nil {
 			t.Fatal(err)
 		}
+		if err := s.Set(ctx, "stale-delete", []byte("v"), shortTTL); err != nil {
+			t.Fatal(err)
+		}
 
 		time.Sleep(expiryWait)
 
@@ -193,6 +196,10 @@ func Run(t *testing.T, newStore func(t *testing.T) store.Store) {
 		// 须在其他读取之前做，以免实现在读取时顺带删掉过期的键而掩盖 CompareAndSwap 本身的问题。
 		if ok, err := s.CompareAndSwap(ctx, "stale", []byte("v"), []byte("w"), 0); err != nil || ok {
 			t.Errorf("CompareAndSwap(stale) with its value before expiry = %v, %v, want false", ok, err)
+		}
+		// 按旧值删除也一样：调用方常凭返回 true 断定是自己结束了这个状态（例如运行退出回调），对过期的键返回 true 会让它多结束一次。
+		if ok, err := s.CompareAndSwap(ctx, "stale-delete", []byte("v"), nil, 0); err != nil || ok {
+			t.Errorf("CompareAndSwap(stale-delete) deleting with its value before expiry = %v, %v, want false", ok, err)
 		}
 		if _, err := s.Get(ctx, "stale"); !errors.Is(err, store.ErrNotFound) {
 			t.Errorf("Get(stale) after a CompareAndSwap with its old value error = %v, want ErrNotFound", err)
