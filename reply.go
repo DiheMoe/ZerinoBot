@@ -99,6 +99,20 @@ func (b *Bot) ReplyMessage(ctx context.Context, to event.Chat, msgID string, seq
 	return sent, err
 }
 
+// Upload 把 m 中未上传的富媒体上传到 to 指定的群或单聊，返回填好 FileInfo 的副本，m 本身不变。
+// 发送时会自动上传，单独上传用于分清上传失败与发送失败，或者把一次上传的结果用于多次发送，例如被动回复被拒后改发主动消息。
+// 上传的结果只能发到同一个群或单聊，并且会过期（见 [api.UploadedMedia] 的 TTL），适合马上发出。
+// m 没有富媒体或已经上传过时原样返回 m，m 不合法时返回满足 errors.Is(err, message.ErrInvalid) 的错误，to 为空返回 [ErrNoChat]。
+func (b *Bot) Upload(ctx context.Context, to event.Chat, m *message.Message) (*message.Message, error) {
+	if err := m.Validate(); err != nil {
+		return nil, fmt.Errorf("zerino: upload media: %w", err)
+	}
+	if to.GroupOpenID == "" && to.UserOpenID == "" {
+		return nil, ErrNoChat
+	}
+	return b.upload(ctx, to, m)
+}
+
 // reply 上传 m 中未上传的富媒体并被动回复 ref，上传成功后才调用 seq 取序号，校验和记录由调用方负责。
 func (b *Bot) reply(ctx context.Context, to event.Chat, ref passiveRef, seq func() int64, m *message.Message) (api.SentMessage, error) {
 	m, err := b.upload(ctx, to, m)

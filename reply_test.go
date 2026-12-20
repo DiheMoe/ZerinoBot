@@ -250,13 +250,15 @@ func TestInvalidMessagesAreRejected(t *testing.T) {
 		results.add(result{"Bot.ReplyMessage", err})
 		_, err = b.SendProactive(ctx, group, empty)
 		results.add(result{"Bot.SendProactive", err})
+		_, err = b.Upload(ctx, group, empty)
+		results.add(result{"Bot.Upload", err})
 		for _, r := range results.all() {
 			if !errors.Is(r.err, message.ErrInvalid) || !api.Rejected(r.err) {
 				t.Errorf("%s error = %v, Rejected = %v, want an invalid message error that Rejected reports", r.name, r.err, api.Rejected(r.err))
 			}
 		}
-		if n := len(results.all()); n != 3 {
-			t.Errorf("got %d results, want 3", n)
+		if n := len(results.all()); n != 4 {
+			t.Errorf("got %d results, want 4", n)
 		}
 		checkCalls(t, f, nil)
 	})
@@ -433,5 +435,30 @@ func TestRespondOnDerivedCtxCarriesItsValuesPastTheDeadline(t *testing.T) {
 		if got := probe.errs.all(); !slices.Equal(got, []error{nil, nil}) {
 			t.Fatalf("ctx errors seen by the API requests = %v, want [<nil> <nil>]", got)
 		}
+	})
+}
+
+func TestUploadedMediaIsSentAgainWithoutUploading(t *testing.T) {
+	b, f := newTestBot()
+	ctx := t.Context()
+	to := event.Chat{GroupOpenID: "g1"}
+	msg := message.Image("https://example.com/a.png")
+	uploaded, err := b.Upload(ctx, to, msg)
+	if err != nil || uploaded.Media == nil || uploaded.Media.FileInfo != "info-1" {
+		t.Fatalf("Upload = %+v, %v, want the media with file_info info-1", uploaded, err)
+	}
+	if !reflect.DeepEqual(msg, message.Image("https://example.com/a.png")) {
+		t.Fatalf("the caller's media became %+v, want it unchanged", *msg.Media)
+	}
+	if _, err := b.ReplyMessage(ctx, to, "msg-1", 1, uploaded); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.SendProactive(ctx, to, uploaded); err != nil {
+		t.Fatal(err)
+	}
+	checkCalls(t, f, []apiCall{
+		{"POST", "/v2/groups/g1/files", `{"file_type":1,"url":"https://example.com/a.png","srv_send_msg":false}`},
+		{"POST", "/v2/groups/g1/messages", `{"msg_type":7,"media":{"file_info":"info-1"},"msg_id":"msg-1","msg_seq":1}`},
+		{"POST", "/v2/groups/g1/messages", `{"msg_type":7,"media":{"file_info":"info-1"}}`},
 	})
 }
