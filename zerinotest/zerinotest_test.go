@@ -112,3 +112,29 @@ func TestRequestOnEndedCtxFails(t *testing.T) {
 		t.Fatalf("sent %q, want nothing", texts)
 	}
 }
+
+func TestReusedSeqIsRejected(t *testing.T) {
+	var bot *zerino.Bot
+	h := zerinotest.New(t, func(b *zerino.Bot) {
+		bot = b
+		b.OnCommand("ask").Handle(func(c *zerino.Ctx) error { return c.Reply("想一想") })
+	})
+	h.GroupAtMessage("g1", "m1", "ask")
+	sent := h.Sent()
+	if len(sent) != 1 || sent[0].MsgSeq != 1 {
+		t.Fatalf("Sent() = %+v, want one reply with msg_seq 1", sent)
+	}
+	to, msgID := event.Chat{GroupOpenID: "g1"}, sent[0].MsgID
+	if _, err := bot.ReplyMessage(t.Context(), to, msgID, 1, message.Text("又一条")); !errors.Is(err, api.ErrDuplicateMsgSeq) {
+		t.Fatalf("ReplyMessage with a used msg_seq error = %v, want ErrDuplicateMsgSeq", err)
+	}
+	if _, err := bot.ReplyMessage(t.Context(), to, msgID, 0, message.Text("回答")); err != nil {
+		t.Fatalf("ReplyMessage with a msg_seq from the framework error = %v", err)
+	}
+	if _, err := bot.ReplyMessage(t.Context(), to, "another", 1, message.Text("别的消息")); err != nil {
+		t.Fatalf("ReplyMessage to another message error = %v, want msg_seq to be per message", err)
+	}
+	if texts := h.Texts(); !reflect.DeepEqual(texts, []string{"想一想", "回答", "别的消息"}) {
+		t.Fatalf("Texts() = %q, want the rejected reply left out", texts)
+	}
+}

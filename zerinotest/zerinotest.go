@@ -95,6 +95,7 @@ type Harness struct {
 	stubs     []stub
 	seq       int
 	failures  []failure
+	usedSeqs  map[string]bool
 	handled   map[string]chan struct{}
 	responded map[string]chan struct{}
 }
@@ -106,6 +107,7 @@ func New(t testing.TB, setup func(b *zerino.Bot), opts ...zerino.Option) *Harnes
 	h := &Harness{
 		t:         t,
 		streams:   make(map[string]int),
+		usedSeqs:  make(map[string]bool),
 		handled:   make(map[string]chan struct{}),
 		responded: make(map[string]chan struct{}),
 	}
@@ -535,6 +537,10 @@ func (tr transport) RoundTrip(r *http.Request) (resp *http.Response, err error) 
 		}
 		return httpResponse(http.StatusOK, sentBody(id, h.seq)), nil
 	case strings.HasSuffix(r.URL.Path, "/messages"):
+		if h.reusesSeq(body) {
+			// 错误码和文字是真实平台对用过的序号的回应。
+			return httpResponse(http.StatusBadRequest, `{"code":40054005,"err_code":40054005,"message":"消息被去重，请检查请求msgseq"}`), nil
+		}
 		return httpResponse(http.StatusOK, sentBody(fmt.Sprintf("zerinotest-msg-%d", h.seq), h.seq)), nil
 	case r.URL.Path == "/v2/generate_url_link":
 		return httpResponse(http.StatusOK, fmt.Sprintf(`{"data":{"url":"https://share.zerinotest.invalid/%d"}}`, h.seq)), nil
@@ -548,17 +554,34 @@ func (tr transport) RoundTrip(r *http.Request) (resp *http.Response, err error) 
 	return httpResponse(http.StatusOK, `{}`), nil
 }
 
+// reusesSeq 像真实平台一样记下被动回复用过的序号，报告 body 是不是又用了同一条消息上用过的序号。
+func (h *Harness) reusesSeq(body []byte) bool {
+	var f messageFields
+	_ = json.Unmarshal(body, &f)
+	if f.MsgID == "" && f.EventID == "" {
+		return false
+	}
+	key := f.MsgID + "\x00" + f.EventID + "\x00" + strconv.FormatInt(f.MsgSeq, 10)
+	if h.usedSeqs[key] {
+		return true
+	}
+	h.usedSeqs[key] = true
+	return false
+}
+
+type messageFields struct {
+	MsgType int    `json:"msg_type"`
+	MsgID   string `json:"msg_id"`
+	EventID string `json:"event_id"`
+	MsgSeq  int64  `json:"msg_seq"`
+}
+
 func (h *Harness) noteSent(r Request, resp *http.Response) {
 	parts := strings.Split(r.Path, "/")
 	if r.Method != http.MethodPost || len(parts) != 5 || resp.StatusCode/100 != 2 {
 		return
 	}
-	var body struct {
-		MsgType int    `json:"msg_type"`
-		MsgID   string `json:"msg_id"`
-		EventID string `json:"event_id"`
-		MsgSeq  int64  `json:"msg_seq"`
-	}
+	var body messageFields
 	_ = json.Unmarshal(r.Body, &body)
 	s := Sent{
 		Request: r, Passive: body.MsgID != "" || body.EventID != "",
