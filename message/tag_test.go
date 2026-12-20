@@ -53,3 +53,20 @@ func FuzzCmdInput(f *testing.F) {
 		}
 	})
 }
+
+func TestEscapeTagsDisablesPlatformTags(t *testing.T) {
+	for _, tt := range []struct{ text, want string }{
+		{"<qqbot-at-everyone />", "＜qqbot-at-everyone />"},
+		{"大家好<QQBot-At-Everyone/>", "大家好＜QQBot-At-Everyone/>"},
+		{`<qqbot-cmd-input text="x" /> 和 <qqbot-at-user id="u1" />`, `＜qqbot-cmd-input text="x" /> 和 ＜qqbot-at-user id="u1" />`},
+		{"<@all> <@ABC123>", "＜@all> ＜@ABC123>"},
+		{"<<@all>", "<＜@all>"},
+		{"1<2 <b> <qqbot <qqbo", "1<2 <b> <qqbot <qqbo"},
+		{`<faceType=1,faceId="111">`, `<faceType=1,faceId="111">`},
+		{"结尾<", "结尾<"},
+	} {
+		if got := message.EscapeTags(tt.text); got != tt.want {
+			t.Errorf("EscapeTags(%q) = %q, want %q", tt.text, got, tt.want)
+		}
+	}
+}

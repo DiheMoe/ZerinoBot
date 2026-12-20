@@ -2,6 +2,7 @@ package message
 
 import (
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -27,6 +28,15 @@ func CmdInput(text, show string, reference bool) string {
 	}
 	return `<qqbot-cmd-input ` + attrs + ` reference="` + strconv.FormatBool(reference) + `" />`
 }
+
+// EscapeTags 让 text 中的平台标签失效后返回，用于发出用户或模型写的文字，例如复读时防止 <qqbot-at-everyone /> 真的 @ 全体成员。
+// 以 <qqbot- 或 <@ 开头的标签，开头的 < 换成全角的 ＜，不区分大小写，其余文字不变。
+// 平台是否区分标签的大小写、文字消息里的标签是否生效、发出的消息里 <@openid> 能否 @ 到人都没有实测过，这里一律按会生效处理。
+func EscapeTags(text string) string {
+	return tagStart.ReplaceAllString(text, "＜$1")
+}
+
+var tagStart = regexp.MustCompile(`<(@|(?i:qqbot-))`)
 
 // 空格编码成 %20、加号编码成 %2B，避免解码方式差异。
 func escapeAttr(s string) string {
